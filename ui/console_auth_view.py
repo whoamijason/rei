@@ -1,12 +1,12 @@
 """
-REI - Vista OLED para ingreso de credenciales de consola serial mediante teclado USB.
+REI - OLED view for serial console credential entry via a physical USB keyboard.
 
-Reutiliza el lenguaje visual unificado de WiFiPasswordView (marco de instrumento,
-badge de distribución LA/ES/US, detección no bloqueante de teclado físico USB y
-campo compacto de 18 px) para solicitar:
-- Usuario de consola (texto visible)
-- Contraseña de consola (oculta con alternancia mediante KEY2/Tab)
-- Clave Enable opcional (permite enviar vacío con ENTER para continuar en modo lectura '>')
+Reuses the unified visual language of WiFiPasswordView (instrument frame,
+LA/ES/US layout badge, non-blocking USB keyboard detection, and compact 18 px
+input field) to prompt for:
+- Console username (visible text)
+- Console password (masked, toggleable via KEY2/Tab)
+- Optional enable secret (empty ENTER continues in read-only '>' mode)
 """
 
 import logging
@@ -36,14 +36,14 @@ DOT_SIZE = 4
 
 class ConsoleCredentialView(BaseView):
     """
-    Pantalla de entrada por teclado físico USB para autenticación en consola serial.
+    Physical USB keyboard input screen for serial console authentication.
 
-    Controles:
-    - Teclado USB (CHAR): ingresa caracteres del campo.
-    - Backspace: borra el último carácter.
-    - KEY2 / Tab: alterna ocultar/mostrar cuando `masked=True`.
-    - ENTER / KEY1 / PRESS: confirma y ejecuta `on_submit(value)`.
-    - KEY3 / ESC / BACK: cancela y regresa a la vista anterior.
+    Controls:
+    - USB keyboard (CHAR): enters characters into the field.
+    - Backspace: removes the last character.
+    - KEY2 / Tab: toggles hiding/showing when `masked=True`.
+    - ENTER / KEY1 / PRESS: confirms and invokes `on_submit(value)`.
+    - KEY3 / ESC / BACK: cancels and returns to the previous view.
     """
 
     accepts_text_input: bool = True
@@ -51,7 +51,7 @@ class ConsoleCredentialView(BaseView):
     def __init__(
         self,
         title: str,
-        field_label: str = "Clave",
+        field_label: str = "Password",
         masked: bool = True,
         allow_empty: bool = False,
         placeholder: Optional[str] = None,
@@ -63,12 +63,12 @@ class ConsoleCredentialView(BaseView):
         usb_gadget_active: bool = False,
     ):
         super().__init__(title=title)
-        self.field_label = field_label or "Campo"
+        self.field_label = field_label or "Field"
         self.secret_field: bool = bool(masked)
         self.is_visible: bool = not bool(masked)
         self.allow_empty: bool = bool(allow_empty)
         self.placeholder = placeholder or (
-            "Enter=omitir" if allow_empty else "Escriba en teclado..."
+            "Enter=skip" if allow_empty else "Type on keyboard..."
         )
         self.max_length = max(1, int(max_length))
         self.value: str = ""
@@ -90,17 +90,17 @@ class ConsoleCredentialView(BaseView):
 
     @property
     def input_text(self) -> str:
-        """Acceso de lectura al texto ingresado."""
+        """Read-only accessor for the entered text."""
         return self.value
 
     def set_text(self, text: str) -> None:
-        """Establece el texto actual y limpia avisos previos."""
+        """Sets the current text and clears previous error notices."""
         self.value = (text or "")[: self.max_length]
         self.error_message = ""
         self._submitted = False
 
     def toggle_visibility(self) -> bool:
-        """Alterna visibilidad si se trata de un campo secreto."""
+        """Toggles visibility when the field is masked."""
         if not self.secret_field:
             return True
         self.is_visible = not self.is_visible
@@ -112,7 +112,7 @@ class ConsoleCredentialView(BaseView):
         if ord(char) < 32 or ord(char) == 127 or char in ("\r", "\n", "\t"):
             return
         if len(self.value) >= self.max_length:
-            self.error_message = f"Max. {self.max_length} caract."
+            self.error_message = f"Max. {self.max_length} chars"
             return
         self.value += char
         self.error_message = ""
@@ -127,7 +127,7 @@ class ConsoleCredentialView(BaseView):
             return ViewAction(ViewActionType.NONE)
 
         if not self.value and not self.allow_empty:
-            self.error_message = f"{sanitize_oled_text(self.field_label)} vacio"
+            self.error_message = f"{sanitize_oled_text(self.field_label)} empty"
             return ViewAction(ViewActionType.NONE)
 
         self._submitted = True
@@ -136,12 +136,12 @@ class ConsoleCredentialView(BaseView):
                 self.on_submit(self.value)
             except Exception as ex:
                 self._submitted = False
-                logger.exception(f"Error al enviar credencial de consola: {ex}")
-                self.error_message = "Error al continuar"
+                logger.exception(f"Error submitting console credential: {ex}")
+                self.error_message = "Failed to continue"
         return ViewAction(ViewActionType.NONE)
 
     def update(self) -> None:
-        """Actualiza cursor parpadeante y estado del teclado sin bloquear el hilo UI."""
+        """Updates blinking cursor and keyboard state without blocking the UI thread."""
         self._cursor_tick = (self._cursor_tick + 1) % 30
         self.cursor_visible = self._cursor_tick < 15
 
@@ -160,7 +160,7 @@ class ConsoleCredentialView(BaseView):
                 pass
 
     def handle_input(self, event: InputEvent, char: Optional[str] = None, **kwargs: Any) -> ViewAction:
-        """Procesa eventos del teclado USB y controles del HAT OLED."""
+        """Processes USB keyboard and OLED HAT control events."""
         if event == InputEvent.CHAR:
             self._append_char(char)
             return ViewAction(ViewActionType.NONE)
@@ -181,7 +181,7 @@ class ConsoleCredentialView(BaseView):
                 try:
                     self.on_cancel()
                 except Exception as ex:
-                    logger.debug(f"Error en on_cancel de ConsoleCredentialView: {ex}")
+                    logger.debug(f"Error in ConsoleCredentialView on_cancel: {ex}")
             return ViewAction(ViewActionType.POP_VIEW)
 
         return ViewAction(ViewActionType.NONE)
@@ -202,13 +202,13 @@ class ConsoleCredentialView(BaseView):
         return visible, True
 
     def render(self, draw: ImageDraw.ImageDraw, width: int = 128, height: int = 64) -> None:
-        """Renderiza el cuadro de credenciales de consola en 128x64 de 1 bit."""
+        """Renders the console credential prompt on the 1-bit 128x64 canvas."""
         has_alert = bool(self.error_message or self.usb_gadget_active or not self._keyboard_connected)
         badge = get_layout_badge(self._active_layout)
 
         inner_x1, _, inner_x2, _ = draw_instrument_frame(
             draw,
-            title=self.title or "CONSOLA",
+            title=self.title or "CONSOLE",
             icon_glyph="warn" if has_alert else None,
             right_text=badge,
             font=self.small_font,
@@ -228,12 +228,12 @@ class ConsoleCredentialView(BaseView):
             return
 
         if self.usb_gadget_active:
-            msg = fit_text_px(draw, "USB en modo HID", self.font, inner_w)
+            msg = fit_text_px(draw, "USB in HID mode", self.font, inner_w)
             draw_text_vcenter(draw, msg, x=inner_x1, y_top=y_top, y_bottom=y_bottom, font=self.font, fill="white")
             return
 
         if not self._keyboard_connected:
-            msg = fit_text_px(draw, "Conecte teclado USB", self.font, inner_w)
+            msg = fit_text_px(draw, "Plug USB keyboard", self.font, inner_w)
             draw_text_vcenter(draw, msg, x=inner_x1, y_top=y_top, y_bottom=y_bottom, font=self.font, fill="white")
             return
 
@@ -245,7 +245,7 @@ class ConsoleCredentialView(BaseView):
             eye_glyph = "eye_open" if self.is_visible else "eye_closed"
             gw = draw_mini_glyph(draw, eye_glyph, x=inner_x1, y=17, fill="white")
             label_x = inner_x1 + gw + 3
-            mode_txt = "Visible" if self.is_visible else "Oculta"
+            mode_txt = "Visible" if self.is_visible else "Hidden"
         else:
             label_x = inner_x1
             mode_txt = sanitize_oled_text(self.field_label)
@@ -330,4 +330,3 @@ class ConsoleCredentialView(BaseView):
 
             if self.cursor_visible and dot_x + 2 <= bx2 - 3:
                 draw.line([(dot_x + 1, by1 + 4), (dot_x + 1, by2 - 4)], fill="white")
-

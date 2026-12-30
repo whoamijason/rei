@@ -1,7 +1,7 @@
 """
 REI - Virtual Keyboard View for 1.3" OLED (128x64 px)
-Teclado virtual matricial operado con el joystick de 5 vías y botones físicos (KEY1, KEY2, KEY3).
-Alineado con el sistema tipográfico y de marco de ui/theme.py con ajuste exacto en píxeles.
+Matrix on-screen keyboard operated with the 5-way joystick and physical buttons (KEY1, KEY2, KEY3).
+Aligned with the ui/theme.py typography and framing system using exact pixel fitting.
 """
 
 from dataclasses import dataclass
@@ -20,7 +20,7 @@ logger = logging.getLogger("REI.UI.Keyboard")
 
 
 class KeyboardLayer(Enum):
-    """Capas de caracteres disponibles para el teclado virtual."""
+    """Character layers available for the virtual keyboard."""
 
     LOWER = auto()
     UPPER = auto()
@@ -30,23 +30,23 @@ class KeyboardLayer(Enum):
 
 @dataclass
 class KeyDef:
-    """Definición de una tecla funcional o de carácter en la matriz."""
+    """Definition of a functional or character key in the matrix."""
 
     label: str
     action_type: str  # 'char', 'layer', 'space', 'backspace', 'submit'
     value: str = ""
-    col_span: Tuple[int, int] = (0, 0)  # (start_col, end_col) inclusivo
+    col_span: Tuple[int, int] = (0, 0)  # (start_col, end_col) inclusive
 
 
 class VirtualKeyboardInputView(BaseView):
     """
-    Teclado virtual para pantalla OLED 128x64.
-    Controles preservados:
-    - Joystick UP / DOWN / LEFT / RIGHT: mueve el foco en la matriz 4x10.
-    - Joystick PRESS: escribe carácter o ejecuta tecla funcional.
-    - KEY1 / ENTER: confirmar y enviar.
-    - KEY2 / BACKSPACE: borrar último carácter.
-    - KEY3 / ESCAPE / BACK: cancelar y regresar.
+    Virtual keyboard for the 128x64 OLED display.
+    Controls:
+    - Joystick UP / DOWN / LEFT / RIGHT: move focus across the 4x10 matrix.
+    - Joystick PRESS: type character or trigger functional key.
+    - KEY1 / ENTER: confirm and submit.
+    - KEY2 / BACKSPACE: delete last character.
+    - KEY3 / ESCAPE / BACK: cancel and return.
     """
 
     accepts_text_input: bool = True
@@ -60,7 +60,7 @@ class VirtualKeyboardInputView(BaseView):
         max_length: int = 63,
         initial_text: str = "",
     ):
-        header_title = title or f"CLAVE: {ssid}"
+        header_title = title or f"PASS: {ssid}"
         super().__init__(title=header_title)
         self.ssid = ssid
         self.on_submit = on_submit
@@ -78,7 +78,7 @@ class VirtualKeyboardInputView(BaseView):
         self._init_keyboard_layouts()
 
     def _init_keyboard_layouts(self) -> None:
-        """Inicializa las matrices de teclas para las 4 capas (4 filas x 10 columnas)."""
+        """Initializes the key matrices for all 4 layers (4 rows x 10 columns)."""
         self._layout_lower: List[List[Any]] = [
             ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
             ["a", "s", "d", "f", "g", "h", "j", "k", "l", "@"],
@@ -136,7 +136,7 @@ class VirtualKeyboardInputView(BaseView):
         ]
 
     def _get_current_layout(self) -> List[List[Any]]:
-        """Retorna la matriz activa según la capa seleccionada."""
+        """Returns the active matrix for the selected layer."""
         if self.current_layer == KeyboardLayer.LOWER:
             return self._layout_lower
         if self.current_layer == KeyboardLayer.UPPER:
@@ -146,7 +146,7 @@ class VirtualKeyboardInputView(BaseView):
         return self._layout_sym
 
     def _get_layer_badge(self) -> str:
-        """Retorna la etiqueta de la capa activa."""
+        """Returns the label of the active layer."""
         if self.current_layer == KeyboardLayer.LOWER:
             return "abc"
         if self.current_layer == KeyboardLayer.UPPER:
@@ -156,11 +156,11 @@ class VirtualKeyboardInputView(BaseView):
         return "SYM"
 
     def set_text(self, text: str) -> None:
-        """Establece el texto de entrada directamente."""
+        """Sets the input text directly."""
         self.input_text = text[: self.max_length]
 
     def update(self) -> None:
-        """Actualiza el parpadeo del cursor a 30 FPS."""
+        """Updates cursor blink state at 30 FPS."""
         self._cursor_tick = (self._cursor_tick + 1) % 30
         self.cursor_visible = self._cursor_tick < 15
 
@@ -171,7 +171,7 @@ class VirtualKeyboardInputView(BaseView):
         cursor_char: str,
         max_px: int,
     ) -> str:
-        """Ajusta la cola visible del texto al ancho real en píxeles de la caja."""
+        """Fits the visible text tail to the real pixel width of the input box."""
         if measure_text_px(draw, text + cursor_char, self.small_font) <= max_px:
             return text + cursor_char
         visible = text
@@ -180,10 +180,10 @@ class VirtualKeyboardInputView(BaseView):
         return "<" + visible + cursor_char
 
     def render(self, draw: ImageDraw.ImageDraw, width: int = 128, height: int = 64) -> None:
-        """Renderiza el teclado virtual con marco unificado y ajuste exacto en píxeles."""
+        """Renders the virtual keyboard with unified framing and exact pixel fitting."""
         draw_frame(draw, width, height)
 
-        # Cabecera compacta: caja de entrada izquierda + badge invertido de capa derecha
+        # Compact header: left input box + right inverted layer badge
         badge_left = draw_inverted_badge(
             draw,
             self._get_layer_badge(),
@@ -202,10 +202,10 @@ class VirtualKeyboardInputView(BaseView):
         visible_text = self._fit_tail_px(draw, display_str, cursor_char, max_px=(box_right - 4) - 4)
         draw_text_vcenter(draw, visible_text, x=6, y_top=3, y_bottom=12, font=self.small_font, fill="white")
 
-        # Divisor unificado
+        # Unified divider
         draw.line((2, 14, width - 3, 14), fill="white")
 
-        # Matriz de teclas (4 filas x 10 cols)
+        # Key matrix (4 rows x 10 cols)
         layout = self._get_current_layout()
         row_y_coords = [17, 28, 39, 50]
         cell_w = 12
@@ -245,7 +245,7 @@ class VirtualKeyboardInputView(BaseView):
                         draw_text_vcenter(draw, key_def.label, x=text_x, y_top=row_y, y_bottom=row_y + 9, font=self.small_font, fill="white")
 
     def _trigger_key_action(self) -> ViewAction:
-        """Ejecuta la acción asociada a la tecla actualmente enfocada."""
+        """Executes the action for the currently focused key."""
         layout = self._get_current_layout()
 
         if self.cursor_row < 3:
@@ -287,7 +287,7 @@ class VirtualKeyboardInputView(BaseView):
         return ViewAction(ViewActionType.NONE)
 
     def _submit_password(self) -> ViewAction:
-        """Invoca el callback de envío o dispara la tarea de conexión."""
+        """Invokes the submit callback or triggers the Wi-Fi connect task."""
         if self.on_submit:
             self.on_submit(self.ssid, self.input_text)
             return ViewAction(ViewActionType.NONE)
@@ -298,7 +298,7 @@ class VirtualKeyboardInputView(BaseView):
         )
 
     def handle_input(self, event: InputEvent, char: Optional[str] = None, **kwargs: Any) -> ViewAction:
-        """Procesa eventos del joystick, botones físicos y entrada directa."""
+        """Processes joystick, physical button, and direct character events."""
         if event == InputEvent.UP:
             self.cursor_row = (self.cursor_row - 1 + 4) % 4
             return ViewAction(ViewActionType.NONE)
@@ -337,5 +337,5 @@ class VirtualKeyboardInputView(BaseView):
         return ViewAction(ViewActionType.NONE)
 
 
-# Alias de retrocompatibilidad
+# Backward-compatibility alias
 KeyboardInputView = VirtualKeyboardInputView

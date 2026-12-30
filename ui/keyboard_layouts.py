@@ -1,9 +1,9 @@
 """
-REI - Resolución de distribuciones y detección de teclados físicos USB.
+REI - Physical USB keyboard layout resolution and device detection.
 
-Traduce scancodes crudos de Linux evdev a caracteres imprimibles para las
-distribuciones soportadas (LATAM, ES y US), incluyendo Shift, CapsLock, AltGr,
-tecla ISO 102 (< >), bloque numérico y composición de teclas muertas.
+Translates raw Linux evdev scancodes into printable characters for the
+supported layouts (LATAM, ES, and US), including Shift, CapsLock, AltGr,
+ISO 102nd key (< >), numeric keypad, and dead-key composition.
 """
 
 from dataclasses import dataclass, field
@@ -75,7 +75,7 @@ DEAD_LITERALS: Dict[str, str] = {
 
 @dataclass(frozen=True)
 class KeyBinding:
-    """Caracteres y teclas muertas asociadas a una tecla física."""
+    """Characters and dead keys associated with a physical key."""
 
     normal: str = ""
     shift: str = ""
@@ -90,14 +90,14 @@ class KeyBinding:
 
 @dataclass
 class KeyboardMap:
-    """Mapa resuelto de scancode evdev a KeyBinding para una distribución."""
+    """Resolved map from evdev scancode to KeyBinding for a keyboard layout."""
 
     layout: str = "us"
     bindings: Dict[int, KeyBinding] = field(default_factory=dict)
 
 
 def normalize_layout_name(name: Optional[str]) -> str:
-    """Normaliza el nombre de una distribución a 'latam', 'es' o 'us'."""
+    """Normalizes a keyboard layout name to 'latam', 'es', or 'us'."""
     if not name:
         return "us"
     clean = str(name).strip().strip('"\'').lower()
@@ -106,12 +106,12 @@ def normalize_layout_name(name: Optional[str]) -> str:
 
 
 def get_layout_badge(layout: Optional[str]) -> str:
-    """Devuelve etiqueta corta de 2 caracteres para mostrar en OLED."""
+    """Returns a 2-character layout badge for OLED display."""
     return _LAYOUT_BADGES.get(normalize_layout_name(layout), "US")
 
 
 def next_layout_name(current_layout: Optional[str]) -> str:
-    """Avanza cíclicamente entre las distribuciones soportadas (latam -> es -> us)."""
+    """Cycles through the supported layouts (latam -> es -> us)."""
     norm = normalize_layout_name(current_layout)
     idx = SUPPORTED_LAYOUTS.index(norm)
     return SUPPORTED_LAYOUTS[(idx + 1) % len(SUPPORTED_LAYOUTS)]
@@ -123,14 +123,14 @@ def detect_system_layout(
     vconsole_path: str = "/etc/vconsole.conf",
 ) -> str:
     """
-    Detecta la distribución activa del teclado físico conectado.
+    Detects the active layout for the connected physical keyboard.
 
-    Prioridad:
-    1. Parámetro explícito (settings.json) distinto de 'auto'.
-    2. Variable de entorno REI_KEYBOARD_LAYOUT distinta de 'auto'.
-    3. XKBLAYOUT en /etc/default/keyboard (Raspberry Pi OS).
-    4. KEYMAP en /etc/vconsole.conf.
-    5. 'us' como respaldo seguro.
+    Priority:
+    1. Explicit setting (settings.json) other than 'auto'.
+    2. REI_KEYBOARD_LAYOUT environment variable other than 'auto'.
+    3. XKBLAYOUT in /etc/default/keyboard (Raspberry Pi OS).
+    4. KEYMAP in /etc/vconsole.conf.
+    5. 'us' as a safe fallback.
     """
     if configured_layout and str(configured_layout).strip().lower() != "auto":
         return normalize_layout_name(configured_layout)
@@ -156,18 +156,18 @@ def detect_system_layout(
         except OSError:
             continue
         except Exception as ex:
-            logger.debug(f"No se pudo leer layout desde {path}: {ex}")
+            logger.debug(f"Could not read keyboard layout from {path}: {ex}")
 
     return "us"
 
 
 def compose_dead_key(dead_name: str, char: str) -> str:
     """
-    Compone una tecla muerta con el siguiente carácter imprimible.
+    Composes a dead key with the next printable character.
 
-    - Espacio devuelve el símbolo literal de la tecla muerta (ej. '^', '~', '`').
-    - Vocales/letras componibles devuelven el carácter acentuado en NFC.
-    - Otros caracteres devuelven símbolo literal + carácter para no perder símbolos de claves.
+    - Space returns the literal dead-key symbol (e.g. '^', '~', '`').
+    - Composable vowels/letters return the NFC accented character.
+    - Other characters return literal + character so password symbols are never lost.
     """
     literal = DEAD_LITERALS.get(dead_name, "")
     if not char or char == " ":
@@ -190,9 +190,9 @@ def resolve_key_binding(
     pending_dead: Optional[str] = None,
 ) -> Tuple[str, Optional[str]]:
     """
-    Resuelve un KeyBinding dado el estado actual de modificadores y tecla muerta pendiente.
+    Resolves a KeyBinding given the current modifier state and pending dead key.
 
-    Retorna (texto_emitido, nueva_tecla_muerta_pendiente).
+    Returns (emitted_text, new_pending_dead_key).
     """
     use_shift = (shift ^ caps_lock) if (binding.is_letter and not altgr) else shift
 
@@ -211,7 +211,7 @@ def resolve_key_binding(
         char = binding.normal
         dead = binding.normal_dead
 
-    # Respaldo si AltGr+Shift o AltGr no define valor específico en letras
+    # Fallback when AltGr+Shift or AltGr defines no specific value on letters
     if not char and not dead and altgr:
         eff_shift = (shift ^ caps_lock) if binding.is_letter else shift
         char = binding.shift if eff_shift else binding.normal
@@ -234,7 +234,7 @@ def resolve_key_binding(
 
 
 def _base_us_bindings() -> Dict[str, KeyBinding]:
-    """Construye tabla base US ANSI con letras, dígitos, teclado numérico y signos."""
+    """Builds the base US ANSI table with letters, digits, keypad, and punctuation."""
     table: Dict[str, KeyBinding] = {}
 
     for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
@@ -298,14 +298,14 @@ def _base_us_bindings() -> Dict[str, KeyBinding]:
 
 
 def _layout_bindings(layout: str) -> Dict[str, KeyBinding]:
-    """Devuelve los KeyBindings por nombre de scancode evdev para la distribución dada."""
+    """Returns KeyBindings keyed by evdev scancode name for the given layout."""
     normalized = normalize_layout_name(layout)
     table = _base_us_bindings()
 
     if normalized == "us":
         return table
 
-    # Común a ES y LATAM (verificado con ckbcomp -model pc105)
+    # Shared between ES and LATAM (verified with ckbcomp -model pc105)
     table.update({
         "KEY_Q": KeyBinding(normal="q", shift="Q", altgr="@", is_letter=True),
         "KEY_1": KeyBinding(normal="1", shift="!", altgr="|"),
@@ -372,13 +372,13 @@ def _layout_bindings(layout: str) -> Dict[str, KeyBinding]:
 
 
 def build_key_map(layout: str, ecodes_mod: Any = None) -> KeyboardMap:
-    """Construye el mapa de scancodes evdev para la distribución solicitada."""
+    """Builds the evdev scancode map for the requested layout."""
     normalized = normalize_layout_name(layout)
     if ecodes_mod is None:
         try:
             from evdev import ecodes as ecodes_mod
         except ImportError:
-            logger.debug("python-evdev no disponible; KeyboardMap vacío.")
+            logger.debug("python-evdev not available; returning empty KeyboardMap.")
             return KeyboardMap(layout=normalized)
 
     bindings: Dict[int, KeyBinding] = {}
@@ -396,11 +396,11 @@ def is_real_keyboard_capabilities(
     ecodes_mod: Any = None,
 ) -> bool:
     """
-    Determina si un nodo evdev representa un teclado físico alfanumérico real.
+    Determines whether an evdev node represents a real physical alphanumeric keyboard.
 
-    Filtra falsos positivos de Raspberry Pi y receptores compuestos:
-    - vc4-hdmi (/dev/input/event0), que solo expone KEY_ENTER.
-    - Dispositivos Consumer Control / System Control o ratones puros.
+    Filters out Raspberry Pi and composite receiver false positives:
+    - vc4-hdmi (/dev/input/event0), which only exposes KEY_ENTER.
+    - Consumer Control / System Control devices or pure mice.
     """
     if ecodes_mod is None:
         try:

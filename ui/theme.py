@@ -1,13 +1,13 @@
 """
-REI - Sistema de Diseño y Primitivas Gráficas para OLED 128x64 (1-bit).
+REI - Design System and Graphics Primitives for 128x64 (1-bit) OLED.
 
-Define la gramática visual compartida por todas las vistas de REI:
-- Marco perimetral consistente (1, 1) - (126, 62).
-- Cabecera unificada (y=2..12) con título ajustado en píxeles y slot derecho.
-- Motor tipográfico con medición real en píxeles (compatible con fuentes
-  proporcionales de Pillow 10+/13 y fallback seguro a fuente bitmap).
-- Badges semánticos invertidos (OK, INFO, AVISO, ERROR), scrollbar, spinner
-  animado y banda inferior contextual con micro-glifos.
+Defines the visual grammar shared across all REI views:
+- Consistent perimeter frame (1, 1) - (126, 62).
+- Unified header bar (y=2..12) with pixel-fitted title and right-side slot.
+- Typography engine with real pixel width measurement (compatible with
+  Pillow 10+/13 proportional fonts and safe bitmap font fallback).
+- Inverted semantic badges (OK, INFO, WARN, ERROR), scrollbar, animated
+  spinner, and contextual bottom bar with micro-glyphs.
 """
 
 from functools import lru_cache
@@ -18,7 +18,7 @@ from PIL import ImageDraw, ImageFont
 from core.parser import sanitize_oled_text
 
 # ---------------------------------------------------------------------------
-# Geometría estándar del lienzo SH1106 (128x64 px, 1-bit)
+# Standard SH1106 canvas geometry (128x64 px, 1-bit)
 # ---------------------------------------------------------------------------
 OLED_WIDTH: int = 128
 OLED_HEIGHT: int = 64
@@ -39,7 +39,7 @@ FOOTER_BOTTOM: int = 61
 CONTENT_LEFT: int = 4
 CONTENT_RIGHT: int = 123
 
-# Coordenadas específicas de HeroCardDeckView (sin cabecera superior, máximo aire para el icono)
+# HeroCardDeckView-specific coordinates (no top header, maximum breathing room for icon)
 HERO_ICON_CX: int = 64
 HERO_ICON_CY: int = 24
 HERO_TITLE_Y: int = 46
@@ -47,12 +47,12 @@ HERO_MAX_DOTS: int = 10
 
 
 # ---------------------------------------------------------------------------
-# Fuentes cacheadas y métricas reales en píxeles
+# Cached fonts and real pixel metrics
 # ---------------------------------------------------------------------------
 
 @lru_cache(maxsize=4)
 def _load_default_sized(size: Optional[int]) -> ImageFont.ImageFont:
-    """Carga la fuente integrada de Pillow con tamaño opcional y fallback seguro."""
+    """Loads Pillow's built-in font at an optional size with safe fallback."""
     if size is not None:
         try:
             return ImageFont.load_default(size=size)
@@ -62,29 +62,29 @@ def _load_default_sized(size: Optional[int]) -> ImageFont.ImageFont:
 
 
 def get_body_font() -> ImageFont.ImageFont:
-    """Fuente principal nitida en 1-bit (10 px, 8 px de altura real de glifo)."""
+    """Crisp primary 1-bit font (10 px, 8 px actual glyph height)."""
     return _load_default_sized(10)
 
 
 def get_small_font() -> ImageFont.ImageFont:
     """
-    Fuente para cabeceras, badges y pies de pagina.
-    Usa 10 px porque en renderizado monocromatico 1-bit de Pillow 13 los
-    tamanos <= 8 px pierden trazos horizontales en digitos.
+    Font for headers, badges, and footers.
+    Uses 10 px because in Pillow 13 1-bit monochrome rendering sizes <= 8 px
+    drop horizontal strokes on digits.
     """
     return _load_default_sized(10)
 
 
 def get_compact_font() -> ImageFont.ImageFont:
     """
-    Fuente compacta nitida de 9 px (6 px de altura real de glifo) para vistas
-    tecnicas de detalle (DetailCardView), dando mayor aire visual en 128x64.
+    Crisp compact 9 px font (6 px actual glyph height) for technical detail
+    views (DetailCardView), providing better visual breathing room on 128x64.
     """
     return _load_default_sized(9)
 
 
 def get_hero_font() -> ImageFont.ImageFont:
-    """Fuente de gran formato (18 px) para cifras protagonistas en telemetria."""
+    """Large-format font (18 px) for hero telemetry numbers."""
     return _load_default_sized(18)
 
 
@@ -93,7 +93,7 @@ def measure_text_px(
     text: str,
     font: Optional[ImageFont.ImageFont] = None,
 ) -> int:
-    """Calcula el ancho exacto en píxeles de una cadena ya sanitizada."""
+    """Computes the exact pixel width of an already-sanitized string."""
     active_font = font or get_body_font()
     if not text:
         return 0
@@ -109,7 +109,7 @@ def _font_vertical_metrics(
     draw: ImageDraw.ImageDraw,
     font: ImageFont.ImageFont,
 ) -> Tuple[int, int]:
-    """Devuelve (top, bottom) de referencia en mayúsculas/ascendentes para alineado estable."""
+    """Returns reference (top, bottom) bounds for uppercase/ascender vertical alignment."""
     if hasattr(draw, "textbbox"):
         bbox = draw.textbbox((0, 0), "A0", font=font)
         return int(bbox[1]), int(bbox[3])
@@ -125,7 +125,7 @@ def draw_text_vcenter(
     font: Optional[ImageFont.ImageFont] = None,
     fill: str = "white",
 ) -> None:
-    """Dibuja texto sanitizado centrado verticalmente dentro de [y_top, y_bottom]."""
+    """Draws sanitized text vertically centered within [y_top, y_bottom]."""
     active_font = font or get_body_font()
     clean = sanitize_oled_text(text)
     if not clean:
@@ -145,8 +145,8 @@ def fit_text_px(
     ellipsis: str = "..",
 ) -> str:
     """
-    Sanitiza y recorta texto por la derecha para ajustarse exactamente a `max_px`.
-    Garantiza que ningún título o etiqueta desborde el marco OLED.
+    Sanitizes and truncates text on the right to fit exactly within `max_px`.
+    Guarantees that no title or label overflows the OLED frame.
     """
     active_font = font or get_body_font()
     clean = sanitize_oled_text(text).strip()
@@ -157,7 +157,7 @@ def fit_text_px(
 
     ell_w = measure_text_px(draw, ellipsis, active_font) if ellipsis else 0
     if max_px <= ell_w:
-        # Sin espacio para elipsis: tomar los caracteres que quepan
+        # No room for ellipsis: take as many characters as fit
         trimmed = clean
         while trimmed and measure_text_px(draw, trimmed, active_font) > max_px:
             trimmed = trimmed[:-1]
@@ -177,8 +177,8 @@ def wrap_text_px(
     max_px: int,
 ) -> List[str]:
     """
-    Envuelve texto por límite de palabras usando el ancho real en píxeles.
-    Solo divide una palabra individual cuando excede `max_px` por sí sola.
+    Wraps text at word boundaries using real pixel width.
+    Only splits a single word when it exceeds `max_px` on its own.
     """
     active_font = font or get_body_font()
     if max_px <= 8:
@@ -200,7 +200,7 @@ def wrap_text_px(
                     if current:
                         wrapped.append(current)
                         current = ""
-                    # Dividir token largo respetando el ancho real en píxeles
+                    # Split oversized token respecting real pixel width
                     chunk = ""
                     for ch in word:
                         candidate = chunk + ch
@@ -225,7 +225,7 @@ def wrap_text_px(
 
 
 # ---------------------------------------------------------------------------
-# Primitivas de marco, cabecera, badges, pie y controles
+# Frame, header, badge, footer, and control primitives
 # ---------------------------------------------------------------------------
 
 def draw_frame(
@@ -233,7 +233,7 @@ def draw_frame(
     width: int = OLED_WIDTH,
     height: int = OLED_HEIGHT,
 ) -> None:
-    """Dibuja el borde perimetral estándar de 1 px (1, 1) a (126, 62)."""
+    """Draws the standard 1 px perimeter border from (1, 1) to (126, 62)."""
     draw.rectangle((1, 1, width - 2, height - 2), outline="white", fill="black")
 
 
@@ -244,7 +244,7 @@ def draw_dotted_hline(
     y: int,
     step: int = 2,
 ) -> None:
-    """Dibuja un separador horizontal punteado sutil para jerarquía secundaria."""
+    """Draws a subtle dotted horizontal separator for secondary visual hierarchy."""
     for x in range(x1, x2 + 1, max(1, step)):
         draw.point((x, y), fill="white")
 
@@ -259,8 +259,8 @@ def draw_inverted_badge(
     pad_x: int = 2,
 ) -> int:
     """
-    Dibuja un badge de alto contraste (fondo blanco, texto negro) alineado a la derecha.
-    Devuelve la coordenada X izquierda del badge para calcular espacio restante.
+    Draws a right-aligned high-contrast badge (white fill, black text).
+    Returns the left X coordinate of the badge to compute remaining width.
     """
     active_font = font or get_small_font()
     clean = sanitize_oled_text(text).strip().upper()
@@ -292,17 +292,17 @@ def draw_header_bar(
     width: int = OLED_WIDTH,
 ) -> int:
     """
-    Renderiza la cabecera unificada de REI (y=2..12 + divisor sólido en y=13).
+    Renders REI's unified header bar (y=2..12 + solid divider at y=13).
 
-    - Izquierda: título en mayúsculas recortado exactamente en píxeles.
-    - Derecha: badge invertido (`right_badge`), texto compacto (`right_text`)
-      o espacio reservado (`right_reserved_px`) para controles propios (puntos,
-      spinner o estado del teclado).
+    - Left: uppercase title fitted in exact pixels.
+    - Right: inverted badge (`right_badge`), compact text (`right_text`), or
+      reserved space (`right_reserved_px`) for custom controls (dots, spinner,
+      or keyboard state).
 
-    Retorna la coordenada X límite donde comienza la zona derecha.
+    Returns the boundary X coordinate where the right zone starts.
     """
     active_font = font or get_small_font()
-    right_edge = width - 4  # x=124 en 128px
+    right_edge = width - 4  # x=124 on 128px display
     right_limit = right_edge + 1
 
     if right_badge:
@@ -362,11 +362,11 @@ def draw_scrollbar(
     bottom: int = BODY_BOTTOM - 1,
     x: int = 123,
 ) -> None:
-    """Dibuja una barra de desplazamiento vertical limpia con pista punteada."""
+    """Draws a clean vertical scrollbar with a dotted track."""
     if total_items <= visible_items or bottom <= top:
         return
 
-    # Pista punteada sutil
+    # Subtle dotted track
     for py in range(top, bottom + 1, 2):
         draw.point((x + 1, py), fill="white")
 
@@ -388,8 +388,8 @@ def draw_spinner(
     radius: int = 4,
 ) -> None:
     """
-    Dibuja un spinner orbital monocromático de 8 posiciones simétrico.
-    Muestra 4 segmentos activos girando para máxima claridad en 1-bit.
+    Draws a symmetric 8-position monochrome orbital spinner.
+    Displays 4 active rotating segments for maximum 1-bit clarity.
     """
     if radius <= 3:
         ring: Tuple[Tuple[int, int], ...] = (
@@ -430,8 +430,8 @@ def draw_mini_glyph(
     fill: str = "white",
 ) -> int:
     """
-    Dibuja micro-glifos consistentes de 5-9 px de ancho para pies y cabeceras.
-    Retorna el ancho ocupado en píxeles.
+    Draws consistent 5-9 px wide micro-glyphs for footers and headers.
+    Returns the occupied width in pixels.
     """
     glyph = name.lower().strip()
 
@@ -448,7 +448,7 @@ def draw_mini_glyph(
         return 5
 
     if glyph == "warn":
-        # 7x6 px triángulo con !
+        # 7x6 px triangle with !
         draw.polygon([(x + 3, y), (x, y + 5), (x + 6, y + 5)], outline=fill)
         draw.line((x + 3, y + 2, x + 3, y + 3), fill=fill)
         draw.point((x + 3, y + 4), fill=fill)
@@ -474,13 +474,13 @@ def draw_mini_glyph(
         return 5
 
     if glyph == "chevron_left":
-        # 4x7 px para navegación lateral de carrusel
+        # 4x7 px for lateral carousel navigation
         draw.line((x + 3, y, x, y + 3), fill=fill)
         draw.line((x, y + 3, x + 3, y + 6), fill=fill)
         return 4
 
     if glyph == "chevron_right":
-        # 4x7 px para navegación lateral de carrusel
+        # 4x7 px for lateral carousel navigation
         draw.line((x, y, x + 3, y + 3), fill=fill)
         draw.line((x + 3, y + 3, x, y + 6), fill=fill)
         return 4
@@ -500,7 +500,7 @@ def draw_mini_glyph(
         return 5
 
     if glyph == "scroll":
-        # 5x7 px flecha arriba + abajo
+        # 5x7 px up + down arrows
         draw.point((x + 2, y), fill=fill)
         draw.line((x + 1, y + 1, x + 3, y + 1), fill=fill)
         draw.line((x + 1, y + 4, x + 3, y + 4), fill=fill)
@@ -508,31 +508,31 @@ def draw_mini_glyph(
         return 5
 
     if glyph == "refresh":
-        # 6x6 px flecha circular compacta
+        # 6x6 px compact circular arrow
         draw.arc((x, y, x + 5, y + 5), 40, 320, fill=fill)
         draw.point((x + 4, y + 1), fill=fill)
         draw.point((x + 5, y + 2), fill=fill)
         return 6
 
     if glyph == "eye_closed":
-        # 9x6 px pupila sólida = oculta
+        # 9x6 px solid pupil = hidden
         draw.ellipse((x, y, x + 8, y + 5), outline=fill)
         draw.rectangle((x + 3, y + 2, x + 4, y + 3), fill=fill)
         return 9
 
     if glyph == "eye_open":
-        # 9x6 px pupila hueca = visible
+        # 9x6 px hollow pupil = visible
         draw.ellipse((x, y, x + 8, y + 5), outline=fill)
         return 9
 
     if glyph == "bang":
-        # 3x6 px signo de exclamacion para cabeceras de error
+        # 3x6 px exclamation mark for error headers
         draw.rectangle((x + 1, y, x + 1, y + 3), fill=fill)
         draw.point((x + 1, y + 5), fill=fill)
         return 3
 
     if glyph == "bolt":
-        # 5x7 px rayo de carga para telemetria de bateria
+        # 5x7 px charging bolt for battery telemetry
         draw.line((x + 3, y, x + 1, y + 3), fill=fill)
         draw.line((x + 1, y + 3, x + 4, y + 3), fill=fill)
         draw.line((x + 3, y + 3, x + 1, y + 6), fill=fill)
@@ -550,10 +550,10 @@ def draw_footer_bar(
     width: int = OLED_WIDTH,
 ) -> None:
     """
-    Dibuja la banda inferior contextual unificada (y=52..61) con separador punteado.
+    Draws the unified contextual bottom bar (y=52..61) with a dotted separator.
 
-    `hints` es una secuencia de tuplas `(glyph_name, label)` dispuestas de derecha
-    a izquierda con espaciado uniforme (p. ej. `[("refresh", "K2"), ("arrow_left", "K3")]`).
+    `hints` is a sequence of `(glyph_name, label)` tuples arranged from right
+    to left with uniform spacing (e.g., `[("refresh", "K2"), ("arrow_left", "K3")]`).
     """
     active_font = font or get_small_font()
 
@@ -570,7 +570,7 @@ def draw_footer_bar(
             label_x = right_cursor - label_w + 1
             glyph_w = 0
             if glyph_name:
-                # Ancho conocido de glifo
+                # Known glyph widths
                 glyph_widths = {
                     "check": 7,
                     "cross": 5,
@@ -634,8 +634,8 @@ def draw_clean_header_bar(
     width: int = OLED_WIDTH,
 ) -> int:
     """
-    Renderiza una cabecera ligera sin marco exterior (y=2..11 + divisor en y=13).
-    Devuelve la coordenada X límite donde comienza la zona derecha.
+    Renders a lightweight frameless header (y=2..11 + divider at y=13).
+    Returns the boundary X coordinate where the right zone starts.
     """
     active_font = font or get_small_font()
     left_x = 3
@@ -696,8 +696,8 @@ def draw_inverted_header_bar(
     width: int = OLED_WIDTH,
 ) -> None:
     """
-    Renderiza una franja de cabecera invertida de alto contraste (blanco/negro)
-    respetando estrictamente el margen exterior de 1 px (y=1..12, x=2..width-3).
+    Renders a high-contrast inverted header strip (white/black)
+    strictly respecting the 1 px outer margin (y=1..12, x=2..width-3).
     """
     active_font = font or get_small_font()
     draw.rectangle((2, 1, width - 3, 12), fill="white")
@@ -751,8 +751,8 @@ def draw_kv_row(
     min_gap: int = 6,
 ) -> None:
     """
-    Dibuja una fila tabular de dos columnas: etiqueta a la izquierda y valor
-    alineado a la derecha, garantizando separacion minima y cero solapamiento.
+    Draws a two-column tabular row: left-aligned label and right-aligned value,
+    guaranteeing minimum spacing and zero overlap.
     """
     active_font = font or get_body_font()
     total_px = max(16, right_x - left_x + 1)
@@ -775,7 +775,7 @@ def draw_kv_row(
             draw.text((max(left_x, right_x - val_w + 1), y), fitted, font=active_font, fill="white")
         return
 
-    # Reservar espacio suficiente para etiqueta corta y valor a la derecha
+    # Reserve enough space for short label and right-aligned value
     max_val_px = max(16, total_px - min_gap - 12)
     val_w = measure_text_px(draw, clean_value, active_font)
     lbl_w = measure_text_px(draw, clean_label, active_font)
@@ -784,7 +784,7 @@ def draw_kv_row(
         fitted_lbl = clean_label
         fitted_val = clean_value
     else:
-        # Priorizar mostrar la etiqueta completa si es corta (<= 55% del ancho)
+        # Prioritize showing the full label when short (<= 55% of width)
         lbl_budget = min(lbl_w, int(total_px * 0.45))
         fitted_lbl = fit_text_px(draw, clean_label, active_font, lbl_budget)
         fitted_lbl_w = measure_text_px(draw, fitted_lbl, active_font)
@@ -806,7 +806,7 @@ def draw_gauge_bar(
     y2: int,
     ratio: float,
 ) -> None:
-    """Dibuja una barra medidora horizontal nitida de 1 bit con marco fino."""
+    """Draws a crisp 1-bit horizontal gauge bar with a thin outline."""
     clamped = max(0.0, min(1.0, float(ratio)))
     draw.rectangle((x1, y1, x2, y2), outline="white", fill="black")
     inner_left = x1 + 2
@@ -836,22 +836,22 @@ def draw_battery_gauge(
     segments: int = 5,
 ) -> None:
     """
-    Dibuja un icono grafico de bateria de 1 bit con terminal positivo y segmentos
-    encendidos proporcionales al porcentaje de carga (0..100).
+    Draws a 1-bit battery graphic with a positive terminal and lit segments
+    proportional to the charge percentage (0..100).
     """
     pct = max(0, min(100, int(percentage)))
     body_right = x + max(14, width) - 4
     body_bottom = y + max(10, height) - 1
     draw.rectangle((x, y, body_right, body_bottom), outline="white", fill="black")
 
-    # Terminal positivo derecho
+    # Right positive terminal
     nub_top = y + max(2, height // 4)
     nub_bottom = body_bottom - max(2, height // 4)
     if nub_bottom < nub_top:
         nub_bottom = nub_top
     draw.rectangle((body_right + 1, nub_top, x + width - 1, nub_bottom), fill="white")
 
-    # Interior segmentado con 2 px de margen respecto al contorno
+    # Segmented interior with 2 px padding from outline
     in_left = x + 2
     in_right = body_right - 2
     in_top = y + 2
@@ -889,7 +889,7 @@ def draw_scroll_arrows(
     top_y: int = 16,
     bottom_y: int = 57,
 ) -> None:
-    """Dibuja indicadores discretos arriba/abajo cuando hay contenido desplazable."""
+    """Draws subtle up/down indicators when scrollable content is available."""
     if can_up:
         draw_mini_glyph(draw, "arrow_up", x=x, y=top_y, fill="white")
     if can_down:
@@ -903,12 +903,12 @@ def draw_status_badge_icon(
     y: int,
 ) -> None:
     """
-    Dibuja un icono semantico nitido de 12x12 px para cabeceras ligeras de avisos:
-    - "ok": circulo con check
-    - "info": circulo con i
-    - "warn": triangulo con !
-    - "warn_solid": triangulo solido blanco con ! negro
-    - "error": circulo con x
+    Draws a crisp 12x12 px semantic icon for lightweight notice headers:
+    - "ok": circle with checkmark
+    - "info": circle with i
+    - "warn": triangle with !
+    - "warn_solid": solid white triangle with black !
+    - "error": circle with x
     """
     token = kind.lower().strip()
     if token == "warn_solid":
@@ -946,9 +946,9 @@ def draw_titled_modal_box(
     height: int = OLED_HEIGHT,
 ) -> Tuple[int, int, int, int]:
     """
-    Dibuja un marco modal TUI estilo W3 con titulo e icono incrustados en el borde
-    superior y ayudas incrustadas en el borde inferior.
-    Devuelve los limites interiores seguros `(x1, y1, x2, y2)`.
+    Draws a W3-style TUI modal frame with embedded title/icon in the top border
+    and embedded action hints in the bottom border.
+    Returns the safe inner bounding box `(x1, y1, x2, y2)`.
     """
     active_font = font or get_small_font()
     x_left = 2
@@ -958,7 +958,7 @@ def draw_titled_modal_box(
 
     draw.rectangle((x_left, y_top, x_right, y_bottom), outline="white", fill="black")
 
-    # Segmento superior incrustado: icono + titulo en mayusculas
+    # Embedded top segment: icon + uppercase title
     glyph_widths = {
         "bang": 3,
         "check": 7,
@@ -991,7 +991,7 @@ def draw_titled_modal_box(
             fill="white",
         )
 
-    # Ayudas incrustadas en el borde inferior
+    # Embedded hints on the bottom border
     right_limit = x_right - 4
     if bottom_right_text:
         clean_br = fit_text_px(draw, bottom_right_text.upper(), active_font, max(12, x_right - x_left - 12))
@@ -1031,7 +1031,7 @@ def draw_titled_modal_box(
 
 
 # ---------------------------------------------------------------------------
-# Primitivas del sistema unificado de Ficha Tecnica (Hibrido P1+P2+P3)
+# Unified Technical Detail Card primitives (Hybrid P1+P2+P3)
 # ---------------------------------------------------------------------------
 
 _MINI_GLYPH_WIDTHS = {
@@ -1061,7 +1061,7 @@ def draw_status_dot(
     active: bool = True,
     radius: int = 2,
 ) -> None:
-    """Dibuja un indicador circular compacto de estado (solido=activo, hueco=inactivo)."""
+    """Draws a compact circular status dot (solid=active, hollow=inactive)."""
     r = max(1, radius)
     box = (cx - r, cy - r, cx + r, cy + r)
     if active:
@@ -1078,9 +1078,9 @@ def draw_signal_bars(
     bars: int = 4,
 ) -> int:
     """
-    Dibuja un medidor compacto de intensidad Wi-Fi (4 barras ascendentes, 11x8 px).
-    Las barras apagadas muestran una marca base de 1 px para lectura nitida en 1-bit.
-    Devuelve el ancho total ocupado en pixeles.
+    Draws a compact Wi-Fi signal meter (4 ascending bars, 11x8 px).
+    Unlit bars show a 1 px base tick for crisp 1-bit legibility.
+    Returns the total occupied width in pixels.
     """
     pct = max(0, min(100, int(signal_pct)))
     count = max(1, bars)
@@ -1108,7 +1108,7 @@ def draw_dotted_vline(
     y2: int,
     step: int = 2,
 ) -> None:
-    """Dibuja una guia vertical punteada sutil para columnas tabulares en 1-bit."""
+    """Draws a subtle dotted vertical guide for 1-bit tabular columns."""
     for py in range(y1, y2 + 1, max(1, step)):
         draw.point((x, py), fill="white")
 
@@ -1126,10 +1126,10 @@ def draw_hero_metric_row(
     signal_pct: Optional[int] = None,
 ) -> None:
     """
-    Renderiza la fila protagonista limpia (Propuesta A) en fuente estandar (10 px):
-    - Sin badges invertidos ni puntos decorativos que sobrecarguen el OLED.
-    - Con `signal_pct`: texto alineado a la izquierda y barras de senal a la derecha.
-    - Sin widget lateral: valor protagonista centrado limpiamente en el marco.
+    Renders a clean hero metric row (Proposal A) using the standard font (10 px):
+    - No inverted badges or decorative dots crowding the OLED.
+    - With `signal_pct`: left-aligned text and right-aligned signal bars.
+    - Without side widget: hero value cleanly centered inside the frame.
     """
     body_font = font or get_body_font()
     row_bottom = y + 9
@@ -1180,8 +1180,8 @@ def draw_tabular_kv_row(
     status_active: Optional[bool] = None,
 ) -> None:
     """
-    Dibuja una fila tabular de columna fija con guia vertical punteada (P3):
-    etiqueta corta fija a la izquierda + separador punteado + valor alineado.
+    Draws a fixed-column tabular row with a vertical dotted guide (P3):
+    short left-aligned label + dotted separator + aligned value.
     """
     active_font = font or get_compact_font()
     row_bottom = y + 7
@@ -1238,12 +1238,12 @@ def draw_instrument_frame(
     height: int = OLED_HEIGHT,
 ) -> Tuple[int, int, int, int]:
     """
-    Marco tecnico unificado estilo instrumento (P2) para vistas de detalle:
-    - Borde fino de 1 px (2, 6) - (width-3, height-7) coherente con NoticeView.
-    - Borde superior incrustado: micro-icono + titulo a la izquierda y puntos de
-      paginacion / estado / actividad a la derecha.
-    - Borde inferior incrustado: atajos contextuales con micro-glifos (K2 / K3).
-    Devuelve el rectangulo interior seguro `(x1, y1, x2, y2)`.
+    Unified instrument-style technical frame (P2) for detail views:
+    - Thin 1 px border (2, 6) - (width-3, height-7) consistent with NoticeView.
+    - Embedded top border: micro-icon + title on the left and pagination dots /
+      status / loading indicator on the right.
+    - Embedded bottom border: contextual shortcuts with micro-glyphs (K2 / K3).
+    Returns the safe inner bounding rectangle `(x1, y1, x2, y2)`.
     """
     active_font = font or get_small_font()
     x_left = 2
@@ -1253,10 +1253,10 @@ def draw_instrument_frame(
 
     draw.rectangle((x_left, y_top, x_right, y_bottom), outline="white", fill="black")
 
-    # --- Slot superior derecho: actividad, paginacion o estado ---
+    # --- Top-right slot: loading indicator, pagination, or status ---
     top_right_limit = x_right - 6
     if is_loading:
-        # 3 puntos animados discretos incrustados en el borde superior derecho
+        # 3 subtle animated dots embedded in the top-right border
         dots_w = 11
         start_x = x_right - 5 - dots_w + 1
         draw.line((start_x - 2, y_top, min(x_right - 3, start_x + dots_w + 1), y_top), fill="black")
@@ -1297,7 +1297,7 @@ def draw_instrument_frame(
             draw_text_vcenter(draw, clean_rt, x=rx, y_top=2, y_bottom=10, font=active_font, fill="white")
             top_right_limit = rx - 5
 
-    # --- Slot superior izquierdo: micro-icono opcional + titulo ---
+    # --- Top-left slot: optional micro-icon + title ---
     glyph_name = icon_glyph.lower().strip() if icon_glyph else ""
     gw = _MINI_GLYPH_WIDTHS.get(glyph_name, 0)
     title_x = x_left + 4
@@ -1314,7 +1314,7 @@ def draw_instrument_frame(
     if clean_title:
         draw_text_vcenter(draw, clean_title, x=text_x, y_top=2, y_bottom=10, font=active_font, fill="white")
 
-    # --- Borde inferior incrustado: ayudas contextuales ---
+    # --- Embedded bottom border: contextual action hints ---
     bottom_right_limit = x_right - 4
     if bottom_right is not None:
         br_glyph, br_label = bottom_right

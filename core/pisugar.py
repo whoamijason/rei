@@ -33,7 +33,7 @@ class PiSugarTelemetry:
     """Encapsulates structured battery and power telemetry from PiSugar 3."""
     percentage: int = 0
     voltage: float = 0.0
-    status: str = "DESCONOCIDO"
+    status: str = "UNKNOWN"
     current_ma: int = 0
     power_w: float = 0.0
     temperature_c: Optional[float] = None
@@ -260,13 +260,13 @@ class PiSugar3Client:
         voltage = 4.12
         current_ma = -260  # Discharging at ~260mA
         power_w = round(abs(voltage * (current_ma / 1000.0)), 2)
-        state_str = "DESCARGA"
+        state_str = "DISCHARGE"
 
         details = [
-            f"Nivel:   {level}%",
-            f"Voltaje: {voltage:.2f}V",
-            f"Estado:  {state_str}",
-            f"Consumo: {abs(current_ma)}mA (~{power_w}W)",
+            f"Level:   {level}%",
+            f"Voltage: {voltage:.2f}V",
+            f"Status:  {state_str}",
+            f"Draw:    {abs(current_ma)}mA (~{power_w}W)",
         ]
 
         return PiSugarTelemetry(
@@ -298,23 +298,23 @@ class PiSugar3Client:
         current_ma = int(raw.get("current_ma") or raw.get("battery_i") or (-280 if not is_charging else 450))
 
         if is_charging:
-            state_str = "CARGANDO"
+            state_str = "CHARGING"
         elif is_plugged and level >= 98:
-            state_str = "COMPLETO"
+            state_str = "FULL"
         elif is_plugged:
-            state_str = "EXTERNO"
+            state_str = "EXTERNAL"
         else:
-            state_str = "DESCARGA"
+            state_str = "DISCHARGE"
 
         power_w = round(abs(voltage * (current_ma / 1000.0)), 2)
         temp_c = raw.get("temperature")
 
         consumption_label = f"+{current_ma}mA" if current_ma > 0 else f"{abs(current_ma)}mA"
         details = [
-            f"Nivel:   {level}%",
-            f"Voltaje: {voltage:.2f}V",
-            f"Estado:  {state_str}",
-            f"Consumo: {consumption_label} (~{power_w}W)",
+            f"Level:   {level}%",
+            f"Voltage: {voltage:.2f}V",
+            f"Status:  {state_str}",
+            f"Draw:    {consumption_label} (~{power_w}W)",
         ]
 
         return PiSugarTelemetry(

@@ -1,13 +1,13 @@
 """
-REI - Motor de Visualización y Jerarquía de Vistas OLED (128x64 px, 1-bit).
+REI - OLED Display Engine and View Hierarchy (128x64 px, 1-bit).
 
-Implementa un sistema visual unificado para el HAT OLED Waveshare 1.3" SH1106
-(SPI: DC=GPIO24, RST=GPIO25, rotate=2) con:
-- Cabecera contextual y pies de página homogéneos en todas las vistas.
-- Librería de iconos pixel-art 20x20 de alto contraste (ui/icons.py).
-- Ajuste de texto exacto en píxeles (sin desbordes con fuentes proporcionales).
-- Vista unificada de avisos y errores (NoticeView) con scroll y badges semánticos.
-- Renderizado diferencial en ScreenManager para minimizar tráfico SPI a 30 FPS.
+Implements a unified visual system for the Waveshare 1.3" SH1106 OLED HAT
+(SPI: DC=GPIO24, RST=GPIO25, rotate=2) featuring:
+- Contextual headers and uniform footers across all views.
+- High-contrast 20x20 pixel-art icon library (ui/icons.py).
+- Exact pixel-width text fitting (no overflow with proportional fonts).
+- Unified notice and error view (NoticeView) with scroll and semantic badges.
+- Differential rendering in ScreenManager to minimize SPI traffic at 30 FPS.
 """
 
 from abc import ABC, abstractmethod
@@ -73,7 +73,7 @@ logger = logging.getLogger("REI.UI.Display")
 
 
 class ViewActionType(Enum):
-    """Acciones de navegación emitidas por las vistas hacia ScreenManager."""
+    """Navigation actions emitted by views toward ScreenManager."""
 
     NONE = auto()
     PUSH_VIEW = auto()
@@ -85,7 +85,7 @@ class ViewActionType(Enum):
 
 @dataclass
 class ViewAction:
-    """Carga útil devuelta por los manejadores de eventos de cada vista."""
+    """Payload returned by each view's event handlers."""
 
     action_type: ViewActionType
     target_view: Optional["BaseView"] = None
@@ -94,7 +94,7 @@ class ViewAction:
 
 
 class BaseView(ABC):
-    """Clase base abstracta para todas las vistas OLED de REI."""
+    """Abstract base class for all REI OLED views."""
 
     def __init__(self, title: str = ""):
         self.title = title
@@ -103,14 +103,14 @@ class BaseView(ABC):
 
     @property
     def font(self) -> ImageFont.ImageFont:
-        """Devuelve la fuente principal del cuerpo (10 px, cargada perezosamente)."""
+        """Returns the primary body font (10 px, lazily loaded)."""
         if self._font is None:
             self._font = get_body_font()
         return self._font
 
     @property
     def small_font(self) -> ImageFont.ImageFont:
-        """Devuelve la fuente compacta para cabeceras, badges y pies (9 px)."""
+        """Returns the header/badge/footer font (10 px)."""
         if self._small_font is None:
             self._small_font = get_small_font()
         return self._small_font
@@ -121,7 +121,7 @@ class BaseView(ABC):
         text: str,
         font: Optional[ImageFont.ImageFont] = None,
     ) -> int:
-        """Calcula el ancho exacto en píxeles de una cadena."""
+        """Computes the exact pixel width of a string."""
         return measure_text_px(draw, text, font or self.font)
 
     def draw_centered_text(
@@ -135,8 +135,8 @@ class BaseView(ABC):
         max_px: Optional[int] = None,
     ) -> None:
         """
-        Renderiza texto ASCII seguro centrado horizontalmente en la coordenada Y.
-        Si se supera `max_px`, recorta limpiamente con elipsis para evitar desbordes.
+        Renders ASCII-safe text horizontally centered at Y.
+        If `max_px` is exceeded, trims cleanly with ellipsis to prevent overflow.
         """
         active_font = font or self.font
         limit_px = max_px if max_px is not None else max(16, screen_width - 10)
@@ -148,27 +148,27 @@ class BaseView(ABC):
         draw.text((text_x, y), clean_text, font=active_font, fill=fill)
 
     def draw_perimeter_border(self, draw: ImageDraw.ImageDraw) -> None:
-        """Dibuja el borde perimetral continuo de 1 px: (1, 1) a (126, 62)."""
+        """Draws the continuous 1 px perimeter border: (1, 1) to (126, 62)."""
         draw_frame(draw)
 
     @abstractmethod
     def render(self, draw: ImageDraw.ImageDraw, width: int = OLED_WIDTH, height: int = OLED_HEIGHT) -> None:
-        """Renderiza el contenido de la vista sobre el canvas PIL de 1 bit."""
+        """Renders the view content onto the 1-bit PIL canvas."""
         pass
 
     @abstractmethod
     def handle_input(self, event: InputEvent) -> ViewAction:
-        """Procesa un evento de entrada y retorna una acción de navegación."""
+        """Processes an input event and returns a navigation action."""
         pass
 
     def update(self) -> None:
-        """Gancho opcional ejecutado en cada fotograma (30 FPS)."""
+        """Optional hook executed on every frame (30 FPS)."""
         pass
 
 
 @dataclass
 class HeroCard:
-    """Representación de una tarjeta individual dentro de un HeroCardDeckView."""
+    """Representation of an individual card inside a HeroCardDeckView."""
 
     title: str
     icon_name: str
@@ -180,13 +180,13 @@ class HeroCard:
 
 class HeroCardDeckView(BaseView):
     """
-    Carrusel de tarjetas minimalistas (Paginación discreta + Icono central + Título inferior).
+    Minimalist card carousel (Discreet pagination + Centered icon + Bottom title).
 
-    Sin barra de cabecera superior para dar máximo aire visual al icono 20x20:
-    - Paginación discreta en la esquina superior derecha (puntos hasta 10 tarjetas o N/M).
-    - Icono pixel-art 20x20 de trazo fino centrado en (64, 24).
-    - Flechas laterales discretas `‹ ›` cuando existen varias tarjetas.
-    - Título en mayúsculas centrado en la parte inferior con ajuste exacto en píxeles.
+    No top header bar to give maximum visual breathing room to the 20x20 icon:
+    - Discreet pagination in top-right (dots up to 10 cards or N/M).
+    - Thin-stroke 20x20 pixel-art icon centered at (64, 24).
+    - Subtle side chevrons `< >` when multiple cards exist.
+    - Uppercase title centered at the bottom with exact pixel fitting.
     """
 
     def __init__(self, title: str, cards: Optional[List[HeroCard]] = None):
@@ -195,25 +195,25 @@ class HeroCardDeckView(BaseView):
         self.active_index: int = 0
 
     def add_card(self, card: HeroCard) -> "HeroCardDeckView":
-        """Agrega una tarjeta al mazo y devuelve el propio mazo."""
+        """Appends a card to the deck and returns self."""
         self.cards.append(card)
         return self
 
     def render(self, draw: ImageDraw.ImageDraw, width: int = OLED_WIDTH, height: int = OLED_HEIGHT) -> None:
-        # 1. Marco perimetral estándar
+        # 1. Standard perimeter frame
         draw_frame(draw, width, height)
 
         total = len(self.cards)
 
         if total == 0:
             IconRenderer.draw_icon(draw, "INFO", cx=HERO_ICON_CX, cy=HERO_ICON_CY)
-            self.draw_centered_text(draw, "SIN ELEMENTOS", y=HERO_TITLE_Y, screen_width=width, max_px=width - 12)
+            self.draw_centered_text(draw, "NO ITEMS", y=HERO_TITLE_Y, screen_width=width, max_px=width - 12)
             return
 
         self.active_index = max(0, min(self.active_index, total - 1))
         active_card = self.cards[self.active_index]
 
-        # 2. Paginación discreta arriba a la derecha (sin cabecera ni línea divisoria)
+        # 2. Discreet top-right pagination (no header bar or divider line)
         if 1 < total <= HERO_MAX_DOTS:
             dots_w = (total * 5) - 2
             start_x = (width - 5) - dots_w + 1
@@ -228,15 +228,15 @@ class HeroCardDeckView(BaseView):
             counter_w = measure_text_px(draw, counter_txt, self.small_font)
             draw.text((max(4, width - 5 - counter_w), 2), counter_txt, font=self.small_font, fill="white")
 
-        # 3. Indicadores laterales discretos de carrusel cuando hay más de una opción
+        # 3. Subtle lateral carousel arrows when more than one card exists
         if total > 1:
             draw_mini_glyph(draw, "chevron_left", x=6, y=HERO_ICON_CY - 3)
             draw_mini_glyph(draw, "chevron_right", x=width - 10, y=HERO_ICON_CY - 3)
 
-        # 4. Icono pixel-art 20x20 centrado con amplio espacio libre
+        # 4. Centered 20x20 pixel-art icon with generous whitespace
         IconRenderer.draw_icon(draw, active_card.icon_name, cx=HERO_ICON_CX, cy=HERO_ICON_CY)
 
-        # 5. Título en mayúsculas centrado en la parte inferior con recorte exacto en píxeles
+        # 5. Uppercase title centered at the bottom with exact pixel trimming
         title_text = sanitize_oled_text(active_card.title).strip().upper()
         self.draw_centered_text(
             draw,
@@ -255,7 +255,7 @@ class HeroCardDeckView(BaseView):
 
         total_cards = len(self.cards)
 
-        # Navegación izquierda / derecha en carrusel circular
+        # Circular carousel left / right navigation
         if event == InputEvent.RIGHT:
             self.active_index = (self.active_index + 1) % total_cards
             return ViewAction(ViewActionType.NONE)
@@ -264,7 +264,7 @@ class HeroCardDeckView(BaseView):
             self.active_index = (self.active_index - 1 + total_cards) % total_cards
             return ViewAction(ViewActionType.NONE)
 
-        # Selección: joystick PRESS, KEY1 o Enter
+        # Selection: joystick PRESS, KEY1, or Enter
         if event in (InputEvent.PRESS, InputEvent.KEY1, InputEvent.ENTER):
             current_card = self.cards[self.active_index]
             if current_card.on_select:
@@ -279,7 +279,7 @@ class HeroCardDeckView(BaseView):
                 )
             return ViewAction(ViewActionType.NONE)
 
-        # Retroceso: KEY3, BACK o Escape
+        # Back: KEY3, BACK, or Escape
         if event in (InputEvent.KEY3, InputEvent.BACK, InputEvent.ESCAPE):
             return ViewAction(ViewActionType.POP_VIEW)
 
@@ -293,9 +293,9 @@ def _build_structured_rows(
     max_px: int,
 ) -> List[Tuple[Optional[str], str]]:
     """
-    Convierte lineas de texto en filas estructuradas:
-    - `(clave, valor)` cuando la linea tiene formato `Clave: Valor` y cabe en 2 columnas.
-    - `(None, texto)` envuelto en pixeles para prosa o valores largos.
+    Converts text lines into structured rows:
+    - `(key, value)` when a line uses `Key: Value` format and fits in 2 columns.
+    - `(None, text)` pixel-wrapped for prose or long values.
     """
     rows: List[Tuple[Optional[str], str]] = []
     for raw in raw_lines:
@@ -323,7 +323,7 @@ def _build_structured_rows(
 
 @dataclass(frozen=True)
 class DetailRow:
-    """Fila tabular clave-valor de columna fija para el sistema de fichas tecnicas."""
+    """Fixed-column key-value tabular row for the technical detail card system."""
 
     label: str
     value: str
@@ -332,7 +332,7 @@ class DetailRow:
 
 @dataclass(frozen=True)
 class DetailEntity:
-    """Entidad tecnica de 2 lineas (ej. interfaz de red o nodo SNMP) con estado."""
+    """Two-line technical entity (e.g., network interface or SNMP node) with state."""
 
     title: str
     subtitle: str = ""
@@ -342,7 +342,7 @@ class DetailEntity:
 
 @dataclass(frozen=True)
 class DetailHero:
-    """Bloque protagonista superior (P1) con micro-badge invertido y widget opcional."""
+    """Top hero block (P1) with optional signal/status widget."""
 
     tag: str
     value: str
@@ -352,7 +352,7 @@ class DetailHero:
 
 @dataclass(frozen=True)
 class DetailPage:
-    """Pagina logica individual dentro de DetailCardView (hibrido P1+P2+P3)."""
+    """Individual logical page inside DetailCardView (P1+P2+P3 hybrid)."""
 
     title: Optional[str] = None
     hero: Optional[DetailHero] = None
@@ -366,44 +366,40 @@ _COMPACT_LABEL_MAP: Dict[str, str] = {
     "IP": "IP",
     "HOST": "HOST",
     "HOSTNAME": "HOST",
-    "PUERTO": "PORT",
     "PORT": "PORT",
     "BAUD": "BAUD",
     "TARGET": "DEST",
-    "DESTINO": "DEST",
-    "CIPHER": "CIFR",
-    "CIFRADO": "CIFR",
+    "CIPHER": "CIPH",
     "AUTH": "AUTH",
     "SUBNET": "SUBN",
-    "SUBRED": "SUBN",
-    "COMUNIDAD": "COM",
-    "SENAL": "SNL",
-    "SEÑAL": "SNL",
-    "SEG": "SEG",
-    "SEGURIDAD": "SEG",
-    "ESTADO": "EST",
-    "RED": "RED",
+    "COMMUNITY": "COMM",
+    "SIGNAL": "SIG",
+    "SEC": "SEC",
+    "SECURITY": "SEC",
+    "STATUS": "STAT",
+    "NETWORK": "NET",
     "VAULT": "SEC",
-    "LLAVES": "KEY",
+    "KEYS": "KEY",
     "HSM": "HSM",
-    "IFACE": "IFAZ",
+    "IFACE": "IF",
+    "INTERFACE": "IF",
     "DRIVER": "DRV",
     "USER": "USR",
     "SHELL": "SH",
-    "TEMP CPU": "TEMP",
-    "CARGA": "CPU",
+    "CPU TEMP": "TEMP",
+    "LOAD": "CPU",
     "RAM": "RAM",
     "KERNEL": "KERN",
-    "ALMACENAMIENTO": "DISK",
+    "STORAGE": "DISK",
     "PROMPT": ">",
 }
 
 
 def _compact_detail_label(raw_key: str, max_len: int = 4) -> str:
-    """Normaliza una etiqueta tecnica a un identificador tabular breve en mayusculas."""
+    """Normalizes a technical label to a brief uppercase tabular tag."""
     clean = " ".join(sanitize_oled_text(raw_key).strip().upper().split())
     if not clean:
-        return "DATO"
+        return "DATA"
     mapped = _COMPACT_LABEL_MAP.get(clean)
     if mapped:
         return mapped
@@ -414,7 +410,7 @@ def _compact_detail_label(raw_key: str, max_len: int = 4) -> str:
 
 
 def _coerce_detail_page(raw: Any) -> Optional[DetailPage]:
-    """Convierte un diccionario o instancia DetailPage en un objeto DetailPage seguro."""
+    """Converts a dict or DetailPage instance into a validated DetailPage."""
     if isinstance(raw, DetailPage):
         return raw
     if not isinstance(raw, dict):
@@ -498,10 +494,10 @@ def _auto_build_detail_pages(
     max_px: int = 116,
 ) -> List[DetailPage]:
     """
-    Compila automaticamente lineas genericas en paginas P1+P2+P3:
-    - Si las lineas son pares `Clave: Valor` (>= 2), construye Pagina 0 con
-      bloque protagonista + 2 filas tabulares y paginas siguientes de 3 filas.
-    - En caso de prosa libre, envuelve por pixeles y pagina en bloques de 3 lineas.
+    Automatically compiles generic lines into P1+P2+P3 pages:
+    - If lines are `Key: Value` pairs (>= 2), builds Page 0 with a hero block
+      + 2 tabular rows and subsequent pages of 3 rows each.
+    - For free prose, wraps by pixel width and paginates in 3-line blocks.
     """
     cleaned = [sanitize_oled_text(line).strip() for line in raw_lines if sanitize_oled_text(line).strip()]
     if not cleaned:
@@ -537,12 +533,12 @@ def _auto_build_detail_pages(
 
 class DetailCardView(BaseView):
     """
-    Vista sistematica de ficha tecnica (Propuesta A) en fuente estandar de 10 px:
-    - Marco fino de instrumento (2, 6)-(125, 57) con cabecera superior incrustada,
-      puntos de paginacion discretos y borde inferior completamente limpio.
-    - Pagina principal: valor protagonista despejado (con barras de senal en Wi-Fi),
-      un unico divisor punteado sutil y 2 filas limpias Clave / Valor.
-    - Paginas secundarias navegables con LEFT/RIGHT (y UP/DOWN), sin wrapping roto.
+    Systematic technical detail card view (Proposal A) using the standard 10 px font:
+    - Thin instrument frame (2, 6)-(125, 57) with embedded top title, discreet
+      pagination dots, and a clean bottom border.
+    - Primary page: unobstructed hero value (with Wi-Fi signal bars), a single
+      subtle dotted divider, and 2 clean Key / Value rows.
+    - Secondary pages navigable via LEFT/RIGHT (and UP/DOWN) without broken wrapping.
     """
 
     VISIBLE_LINES: int = 3
@@ -561,7 +557,7 @@ class DetailCardView(BaseView):
         self.lines: List[str] = list(initial_lines) if initial_lines else []
         self.on_refresh = on_refresh
         self.pop_to_root_on_key1 = pop_to_root_on_key1
-        self.status_text: str = "LISTO"
+        self.status_text: str = "READY"
         self.level: Optional[NoticeLevel] = level
         self.metrics: Dict[str, Any] = dict(metrics) if metrics else {}
         self._explicit_pages: Optional[Tuple[DetailPage, ...]] = (
@@ -575,7 +571,7 @@ class DetailCardView(BaseView):
 
     @property
     def scroll_offset(self) -> int:
-        """Alias sincronizado con `page_index` para retrocompatibilidad."""
+        """Backward-compatibility alias synchronized with `page_index`."""
         return self.page_index
 
     @scroll_offset.setter
@@ -584,7 +580,7 @@ class DetailCardView(BaseView):
 
     @property
     def total_pages(self) -> int:
-        """Numero total de paginas compiladas actualmente."""
+        """Total number of currently compiled pages."""
         return max(1, len(self._get_pages()))
 
     def _get_pages(
@@ -592,7 +588,7 @@ class DetailCardView(BaseView):
         draw: Optional[ImageDraw.ImageDraw] = None,
         max_px: int = 116,
     ) -> List[DetailPage]:
-        """Resuelve y cachea las paginas estructuradas desde spec explicita, metricas o lineas."""
+        """Resolves and caches structured pages from explicit spec, metrics, or lines."""
         if self._explicit_pages is not None:
             return list(self._explicit_pages)
 
@@ -619,7 +615,7 @@ class DetailCardView(BaseView):
         metrics: Optional[Dict[str, Any]] = None,
         pages: Optional[Sequence[DetailPage]] = None,
     ) -> None:
-        """Actualiza contenido, estado semantico, metricas, paginas e indicador de carga."""
+        """Updates content, semantic level, metrics, pages, and loading indicator."""
         self.lines = list(lines) if lines else []
         self.status_text = status
         self.level = level
@@ -630,32 +626,32 @@ class DetailCardView(BaseView):
         self._pages_cache_key = None
 
     def append_line(self, line: str) -> None:
-        """Agrega una nueva linea al bufer de detalle."""
+        """Appends a new line to the detail buffer."""
         self.lines.append(line)
         self._pages_cache_key = None
 
     def update(self) -> None:
-        """Avanza el contador de animacion del spinner a 30 FPS."""
+        """Advances the spinner animation counter at 30 FPS."""
         if self.is_loading:
             self._spinner_tick = (self._spinner_tick + 1) % 48
 
     def _resolve_level(self) -> Optional[NoticeLevel]:
-        """Determina el nivel semantico activo de la vista."""
+        """Determines the active semantic level for the view."""
         if self.is_loading:
             return None
         if self.level is not None:
             return self.level
         token = (self.status_text or "").strip().upper()
-        if not token or token == "LISTO":
+        if not token or token == "READY":
             return None
         return severity_to_notice_level(token)
 
     def _frame_icon_and_status(self, active_level: Optional[NoticeLevel]) -> Tuple[Optional[str], Optional[str]]:
-        """Mapea el nivel semantico al micro-icono superior izquierdo y etiqueta derecha."""
+        """Maps semantic level to top-left micro-icon and right-side status tag."""
         if active_level == NoticeLevel.ERROR:
             return "cross", "ERR"
         if active_level == NoticeLevel.WARNING:
-            return "warn", "AVISO"
+            return "warn", "WARN"
         if active_level == NoticeLevel.OK:
             return None, "OK"
         return None, None
@@ -667,7 +663,7 @@ class DetailCardView(BaseView):
         inner_x1: int,
         inner_x2: int,
     ) -> None:
-        """Renderiza hasta 2 entidades limpias de 2 lineas separadas por un unico divisor punteado."""
+        """Renders up to 2 clean 2-line entities separated by a single dotted divider."""
         visible = list(entities[:2])
         if len(visible) == 1:
             slots = [(20, 32)]
@@ -727,7 +723,7 @@ class DetailCardView(BaseView):
         inner_x1: int,
         inner_x2: int,
     ) -> None:
-        """Renderiza el cuerpo interior limpio (Propuesta A) en fuente estandar de 10 px."""
+        """Renders the clean inner body (Proposal A) using the standard 10 px font."""
         if page.hero is not None:
             draw_hero_metric_row(
                 draw,
@@ -813,7 +809,7 @@ class DetailCardView(BaseView):
                 height=height,
             )
             draw_spinner(draw, cx=width // 2, cy=28, tick=self._spinner_tick // 3, radius=4)
-            loading_msg = self.lines[0] if self.lines else "Consultando..."
+            loading_msg = self.lines[0] if self.lines else "Querying..."
             self.draw_centered_text(
                 draw,
                 loading_msg,
@@ -835,7 +831,7 @@ class DetailCardView(BaseView):
         frame_title = (active_page.title if active_page and active_page.title else self.title)
 
         bottom_left: Optional[Tuple[Optional[str], str]] = (
-            (None, "ENT INICIO") if self.pop_to_root_on_key1 else None
+            (None, "ENT HOME") if self.pop_to_root_on_key1 else None
         )
 
         inner_x1, _, inner_x2, _ = draw_instrument_frame(
@@ -855,7 +851,7 @@ class DetailCardView(BaseView):
         if active_page is None:
             self.draw_centered_text(
                 draw,
-                "Sin datos disponibles",
+                "No data available",
                 y=29,
                 screen_width=width,
                 font=self.font,
@@ -908,10 +904,10 @@ class DetailCardView(BaseView):
 
 class BatteryTelemetryView(DetailCardView):
     """
-    Vista dedicada de telemetria de bateria (PiSugar 3) alineada a la Propuesta A:
-    - Marco fino de instrumento (2, 6)-(125, 57) con estado electrico en cabecera.
-    - Bloque protagonista con icono de bateria proporcional + porcentaje grande.
-    - Unico divisor punteado y 2 filas clave-valor limpias (Voltaje y Consumo).
+    Dedicated battery telemetry view (PiSugar 3) aligned to Proposal A:
+    - Thin instrument frame (2, 6)-(125, 57) with power status in the header.
+    - Hero block with proportional battery gauge + large percentage figure.
+    - Single dotted divider and 2 clean key-value rows (Voltage and Charge/Draw).
     """
 
     def render(self, draw: ImageDraw.ImageDraw, width: int = OLED_WIDTH, height: int = OLED_HEIGHT) -> None:
@@ -928,11 +924,11 @@ class BatteryTelemetryView(DetailCardView):
         is_low = (not is_charging and not is_plugged and pct <= 15)
 
         if is_low:
-            state_badge = "BAJA"
+            state_badge = "LOW"
         elif is_charging:
-            state_badge = "CARGA"
+            state_badge = "CHG"
         elif is_plugged and pct >= 98:
-            state_badge = "LLENA"
+            state_badge = "FULL"
         elif is_plugged:
             state_badge = "EXT"
         else:
@@ -940,7 +936,7 @@ class BatteryTelemetryView(DetailCardView):
 
         inner_x1, _, inner_x2, _ = draw_instrument_frame(
             draw,
-            title="BATERIA",
+            title="BATTERY",
             icon_glyph="warn" if is_low else None,
             right_text=state_badge,
             font=self.small_font,
@@ -948,7 +944,7 @@ class BatteryTelemetryView(DetailCardView):
             height=height,
         )
 
-        # Bloque protagonista: icono grafico de bateria + cifra grande
+        # Hero block: graphical battery icon + large percentage figure
         draw_battery_gauge(draw, x=inner_x1, y=15, width=40, height=14, percentage=pct)
 
         hero_font = get_hero_font()
@@ -967,31 +963,31 @@ class BatteryTelemetryView(DetailCardView):
         if is_charging:
             draw_mini_glyph(draw, "bolt", x=max(inner_x1 + 43, pct_x - 8), y=19, fill="white")
 
-        # Unico divisor punteado sutil y 2 filas clave-valor limpias
+        # Single subtle dotted divider and 2 clean key-value rows
         draw_dotted_hline(draw, inner_x1, inner_x2, 31, step=2)
-        draw_kv_row(draw, "Voltaje", f"{voltage:.2f}V", y=34, left_x=inner_x1, right_x=inner_x2, font=self.font)
+        draw_kv_row(draw, "Voltage", f"{voltage:.2f}V", y=34, left_x=inner_x1, right_x=inner_x2, font=self.font)
         cons_str = (
             f"+{current_ma}mA {power_w:.1f}W"
             if current_ma > 0
             else f"{abs(current_ma)}mA {power_w:.1f}W"
         )
-        cons_label = "Carga" if current_ma > 0 else "Cons."
+        cons_label = "Charge" if current_ma > 0 else "Draw"
         draw_kv_row(draw, cons_label, cons_str, y=45, left_x=inner_x1, right_x=inner_x2, font=self.font)
 
 
 class SystemTelemetryView(DetailCardView):
     """
-    Vista paginada de telemetria del sistema alineada a la Propuesta A (LEFT/RIGHT):
-    - Marco fino de instrumento con puntos de pagina incrustados en cabecera.
-    - Pagina 0: 3 barras medidoras aireadas (TEMP, RAM, CPU).
-    - Pagina 1: 3 filas limpias Clave / Valor (RAM, Uptime, Kernel).
+    Paginated system telemetry view aligned to Proposal A (LEFT/RIGHT):
+    - Thin instrument frame with embedded page dots in the header.
+    - Page 0: 3 airy gauge bars (TEMP, RAM, CPU).
+    - Page 1: 3 clean Key / Value rows (RAM, Uptime, Kernel).
     """
 
     TOTAL_PAGES: int = 2
 
     def __init__(
         self,
-        title: str = "SISTEMA",
+        title: str = "SYSTEM",
         initial_lines: Optional[List[str]] = None,
         on_refresh: Optional[Callable[[], None]] = None,
         level: Optional[NoticeLevel] = None,
@@ -1043,7 +1039,7 @@ class SystemTelemetryView(DetailCardView):
 
         inner_x1, _, inner_x2, _ = draw_instrument_frame(
             draw,
-            title="SISTEMA",
+            title="SYSTEM",
             icon_glyph="warn" if is_warn else None,
             page_index=self.page_index,
             total_pages=self.TOTAL_PAGES,
@@ -1092,11 +1088,11 @@ class SystemTelemetryView(DetailCardView):
 
 class NoticeView(BaseView):
     """
-    Vista unificada para anuncios, confirmaciones, advertencias y errores.
+    Unified view for announcements, confirmations, warnings, and errors.
 
-    Todas las severidades (OK, INFO, AVISO y ERROR) comparten el formato modal
-    W3 (caja con titulo e icono incrustados en el borde superior y ayuda en el
-    borde inferior), diferenciandose unicamente por su micro-icono semantico.
+    All severities (OK, INFO, WARN, and ERROR) share the W3 modal box layout
+    (embedded title and icon in the top border, hints in the bottom border),
+    distinguished solely by their semantic micro-icon.
     """
 
     VISIBLE_LINES: int = 3
@@ -1179,7 +1175,7 @@ class NoticeView(BaseView):
         visible = rows[self.scroll_offset : self.scroll_offset + self.VISIBLE_LINES]
 
         if not visible:
-            self.draw_centered_text(draw, "Operacion finalizada", y=28, screen_width=width)
+            self.draw_centered_text(draw, "Operation complete", y=28, screen_width=width)
         else:
             if not needs_scroll and len(visible) == 1:
                 y = body_start_y + 10
@@ -1242,10 +1238,10 @@ class NoticeView(BaseView):
 
 class ConfirmDialogView(BaseView):
     """
-    Dialogo modal de confirmacion dedicado (C1) sin scroll:
-    - Icono centrado arriba (20x20 px).
-    - Pregunta corta en 1 sola linea centrada.
-    - Dos botones seleccionables con LEFT/RIGHT y foco seguro inicial en cancelar (NO).
+    Dedicated confirmation modal dialog (C1) without scrolling:
+    - Centered icon at the top (20x20 px).
+    - Short single-line centered question.
+    - Two selectable buttons via LEFT/RIGHT with safe initial focus on cancel (NO).
     """
 
     def __init__(
@@ -1254,7 +1250,7 @@ class ConfirmDialogView(BaseView):
         question: str,
         icon_name: str = "POWEROFF",
         cancel_label: str = "NO",
-        confirm_label: str = "SI",
+        confirm_label: str = "YES",
         on_confirm: Optional[Callable[[], None]] = None,
         default_confirm: bool = False,
     ):
@@ -1336,11 +1332,11 @@ class ConfirmDialogView(BaseView):
 
 class UpdateProgressView(BaseView):
     """
-    Pantalla de progreso bloqueante para actualizaciones, diagnosticos HID y tareas criticas.
+    Blocking progress screen for updates, HID diagnostics, and critical tasks.
 
-    BLOQUEO ESTRICTO: Mientras `is_running=True`, ignora todas las entradas del usuario.
-    Al finalizar (`is_finished=True`), muestra el reporte limpio sin marco pesado (4 lineas
-    visibles con flechas de scroll), cabecera invertida en ERROR o limpia en OK.
+    STRICT LOCK: While `is_running=True`, all user inputs are ignored.
+    Upon completion (`is_finished=True`), displays the clean modal report
+    with scroll arrows and semantic status icon.
     """
 
     VISIBLE_LINES: int = 4
@@ -1352,13 +1348,13 @@ class UpdateProgressView(BaseView):
         title: str,
         on_start: Optional[Callable[[], None]] = None,
         indeterminate: bool = False,
-        warning_text: Optional[str] = "NO APAGAR",
+        warning_text: Optional[str] = "DO NOT POWER OFF",
     ):
         super().__init__(title=title)
         self.on_start = on_start
         self.indeterminate: bool = bool(indeterminate)
         self.warning_text: Optional[str] = warning_text
-        self.stage_message: str = "Iniciando..."
+        self.stage_message: str = "Starting..."
         self.progress: float = 0.0
         self.is_running: bool = True
         self.is_finished: bool = False
@@ -1372,8 +1368,8 @@ class UpdateProgressView(BaseView):
         self._result_lines_cache_key: Optional[Tuple[Tuple[str, ...], int]] = None
         self._result_lines_cache: List[str] = []
 
-    def reset(self, stage_message: str = "Iniciando...") -> None:
-        """Reinicia completamente la vista para poder reutilizarla en nuevas ejecuciones."""
+    def reset(self, stage_message: str = "Starting...") -> None:
+        """Fully resets the view so it can be reused for subsequent executions."""
         self.stage_message = stage_message
         self.progress = 0.0
         self.is_running = True
@@ -1388,7 +1384,7 @@ class UpdateProgressView(BaseView):
         self._result_lines_cache_key = None
 
     def start(self) -> None:
-        """Inicia la tarea en segundo plano asociada si existe callback."""
+        """Starts the associated background task if a callback is configured."""
         if self.is_finished:
             self.reset()
         if not self._started and self.on_start:
@@ -1397,7 +1393,7 @@ class UpdateProgressView(BaseView):
             self.on_start()
 
     def set_progress(self, message: str, progress: float) -> None:
-        """Actualiza de forma segura la fase y el porcentaje de progreso (0.0 a 1.0)."""
+        """Safely updates the current stage label and completion ratio (0.0 to 1.0)."""
         self.stage_message = message
         self.progress = max(0.0, min(1.0, progress))
 
@@ -1407,7 +1403,7 @@ class UpdateProgressView(BaseView):
         summary: str,
         details: Optional[List[str]] = None,
     ) -> None:
-        """Transiciona la vista del estado en ejecución al reporte final."""
+        """Transitions the view from running state to the final report."""
         self.is_running = False
         self.is_finished = True
         self.is_success = success
@@ -1418,7 +1414,7 @@ class UpdateProgressView(BaseView):
         self._result_lines_cache_key = None
 
     def update(self) -> None:
-        """Actualiza la animación de progreso a 30 FPS."""
+        """Advances the progress animation at 30 FPS."""
         if not self._started and self.on_start and not self.is_finished:
             self.start()
         if self.is_running:
@@ -1429,7 +1425,7 @@ class UpdateProgressView(BaseView):
         draw: Optional[ImageDraw.ImageDraw] = None,
         max_px: int = 112,
     ) -> List[str]:
-        """Combina resumen y detalles finales sin duplicados y envueltos por píxeles."""
+        """Combines summary and detail lines without duplicates, pixel-wrapped."""
         raw_items: List[str] = []
         summary_clean = sanitize_oled_text(self.result_summary).strip()
         if summary_clean:
@@ -1439,13 +1435,13 @@ class UpdateProgressView(BaseView):
             clean_item = sanitize_oled_text(item).strip()
             if not clean_item:
                 continue
-            if clean_item.lower() in ("ok/key3: salir", "ok / key3: salir"):
+            if clean_item.lower() in ("ok/key3: exit", "ok / key3: exit"):
                 continue
             if not raw_items or clean_item.lower() != raw_items[0].lower():
                 raw_items.append(clean_item)
 
         if not raw_items:
-            raw_items = ["Proceso completado." if self.is_success else "Error en la operacion."]
+            raw_items = ["Process completed." if self.is_success else "Operation failed."]
 
         key = (tuple(raw_items), max_px)
         if key != self._result_lines_cache_key:
@@ -1468,7 +1464,7 @@ class UpdateProgressView(BaseView):
             draw_spinner(draw, cx=width // 2, cy=27, tick=self._anim_tick // 3, radius=4)
             self.draw_centered_text(
                 draw,
-                self.stage_message or "Procesando...",
+                self.stage_message or "Processing...",
                 y=40,
                 screen_width=width,
                 font=self.font,
@@ -1476,7 +1472,7 @@ class UpdateProgressView(BaseView):
             )
             return
 
-        # Estado finalizado (Exito y Error unificados en formato modal W3)
+        # Finished state (Success and Error unified in W3 modal format)
         inner_x1, _, inner_x2, _ = draw_titled_modal_box(
             draw,
             title=self.title,
@@ -1520,10 +1516,10 @@ class UpdateProgressView(BaseView):
 
     def handle_input(self, event: InputEvent, **kwargs: Any) -> ViewAction:
         if self.is_running:
-            # BLOQUEO ESTRICTO: no se permite salir ni interrumpir mientras corre
+            # STRICT LOCK: exiting or interrupting is disallowed while running
             return ViewAction(ViewActionType.NONE)
 
-        # Permitir desplazar reportes largos al concluir
+        # Allow scrolling long reports once completed
         vis_count = 3
         wrapped = self._build_finished_lines(max_px=OLED_WIDTH - 20)
         max_scroll = max(0, len(wrapped) - vis_count)
@@ -1534,7 +1530,7 @@ class UpdateProgressView(BaseView):
             self.scroll_offset = min(max_scroll, self.scroll_offset + 1)
             return ViewAction(ViewActionType.NONE)
 
-        # Cuando concluye, permitir salir con KEY3, KEY1, PRESS, BACK, ENTER o ESCAPE
+        # Once completed, allow exiting via KEY3, KEY1, PRESS, BACK, ENTER, or ESCAPE
         if event in (
             InputEvent.KEY3,
             InputEvent.KEY1,
@@ -1550,14 +1546,14 @@ class UpdateProgressView(BaseView):
 
 class QRCodeView(BaseView):
     """
-    Renderiza un código QR de 1 bit en el OLED SH1106 (128x64 px) con columna
-    informativa a la derecha alineada al sistema visual unificado (cero solapes).
-    Permite alternar entre URL Wi-Fi y URL USB mediante KEY2.
+    Renders a 1-bit QR code on the SH1106 OLED (128x64 px) with a right-side
+    info column aligned to the unified visual system (zero overlap).
+    Allows toggling between Wi-Fi and USB URLs via KEY2.
     """
 
     def __init__(
         self,
-        title: str = "REPORTE QR",
+        title: str = "QR REPORT",
         url: str = "http://10.0.0.1:8000/r/latest",
         subtitle: Optional[str] = None,
         alt_url: Optional[str] = None,
@@ -1570,13 +1566,13 @@ class QRCodeView(BaseView):
         self.alt_url = alt_url
         self.net_label = net_label
         self.alt_label = alt_label
-        self.subtitle = subtitle or "Escanea con tu movil"
+        self.subtitle = subtitle or "Scan with your phone"
         self.on_exit = on_exit
         self._qr_image: Optional[Image.Image] = None
         self._generate_qr()
 
     def _generate_qr(self) -> None:
-        """Genera la imagen QR de 1 bit para la URL activa."""
+        """Generates the 1-bit QR bitmap for the active URL."""
         try:
             import qrcode
 
@@ -1591,7 +1587,7 @@ class QRCodeView(BaseView):
             img = qr.make_image(fill_color="white", back_color="black")
             self._qr_image = img.convert("1")
         except Exception as ex:
-            logger.error(f"Error generando código QR para '{self.url}': {ex}")
+            logger.error(f"Error generating QR code for '{self.url}': {ex}")
             self._qr_image = None
 
     def render(self, draw: ImageDraw.ImageDraw, width: int = OLED_WIDTH, height: int = OLED_HEIGHT) -> None:
@@ -1608,15 +1604,15 @@ class QRCodeView(BaseView):
 
             draw.bitmap((start_x, start_y), self._qr_image, fill="white")
 
-            # Columna derecha estrictamente separada y medida en píxeles
+            # Strictly separated right column measured in real pixels
             text_x = max(66, start_x + qr_w + 4)
             col_w = max(16, (width - 4) - text_x)
 
-            draw.text((text_x, 4), fit_text_px(draw, "REPORTE", self.small_font, col_w), font=self.small_font, fill="white")
-            draw.text((text_x, 13), fit_text_px(draw, "MOVIL", self.small_font, col_w), font=self.small_font, fill="white")
+            draw.text((text_x, 4), fit_text_px(draw, "REPORT", self.small_font, col_w), font=self.small_font, fill="white")
+            draw.text((text_x, 13), fit_text_px(draw, "MOBILE", self.small_font, col_w), font=self.small_font, fill="white")
             draw.line((text_x, 23, width - 5, 23), fill="white")
 
-            # Indicador de red activo con badge invertido de alto contraste
+            # Active network indicator with high-contrast inverted badge
             current_label = self.net_label
             if not current_label:
                 host = urllib.parse.urlparse(self.url).hostname or ""
@@ -1625,14 +1621,14 @@ class QRCodeView(BaseView):
                 elif host:
                     current_label = "WIFI"
                 else:
-                    current_label = "RED"
+                    current_label = "NET"
 
             badge_text = fit_text_px(draw, current_label.upper(), self.small_font, max(16, col_w - 4))
             badge_w = measure_text_px(draw, badge_text, self.small_font) + 4
             draw.rectangle((text_x, 26, min(width - 5, text_x + badge_w), 36), fill="white")
             draw_text_vcenter(draw, badge_text, x=text_x + 2, y_top=26, y_bottom=36, font=self.small_font, fill="black")
 
-            # Alternancia de red o host actual
+            # Network toggle hint or current host
             if self.alt_url:
                 toggle_hint = fit_text_px(
                     draw,
@@ -1650,22 +1646,22 @@ class QRCodeView(BaseView):
                 )
                 draw.text((text_x, 40), host_str, font=self.small_font, fill="white")
 
-            # Indicador de salida consistente con glifo
+            # Consistent exit indicator with glyph
             draw_mini_glyph(draw, "arrow_left", x=text_x, y=52)
-            draw.text((text_x + 7, 50), fit_text_px(draw, "K3 SALIR", self.small_font, max(12, col_w - 7)), font=self.small_font, fill="white")
+            draw.text((text_x + 7, 50), fit_text_px(draw, "K3 EXIT", self.small_font, max(12, col_w - 7)), font=self.small_font, fill="white")
             return
 
-        # Fallback estructurado si falla la generación del QR
+        # Structured fallback when QR generation fails
         draw_header_bar(
             draw,
-            self.title or "REPORTE QR",
+            self.title or "QR REPORT",
             font=self.small_font,
             right_badge=NoticeLevel.ERROR.value,
             width=width,
         )
         fallback_lines = wrap_text_px(
             draw,
-            ["No se pudo generar QR.", "URL:", self.url],
+            ["QR generation failed.", "URL:", self.url],
             self.small_font,
             max_px=116,
         )
@@ -1689,7 +1685,7 @@ class QRCodeView(BaseView):
         return ViewAction(ViewActionType.NONE)
 
 
-# Re-exportación de vistas de teclado para retrocompatibilidad
+# Re-export keyboard views for backward compatibility
 from .keyboard_view import KeyboardLayer, VirtualKeyboardInputView
 from .wifi_password_view import WiFiPasswordView
 from .console_auth_view import ConsoleCredentialView
@@ -1699,9 +1695,9 @@ KeyboardInputView = VirtualKeyboardInputView
 
 class ScreenManager:
     """
-    Gestor de pantallas y renderizado OLED SH1106 con doble búfer y envío
-    diferencial por SPI para reducir carga de CPU/bus en la Pi Zero 2 W.
-    Soporta SPI directo (DC=GPIO24, RST=GPIO25, rotate=2) con fallback a I2C o virtual.
+    SH1106 OLED screen and rendering manager with double buffering and
+    differential SPI updates to reduce CPU/bus load on the Pi Zero 2 W.
+    Supports direct SPI (DC=GPIO24, RST=GPIO25, rotate=2) with I2C or virtual fallback.
     """
 
     def __init__(
@@ -1742,7 +1738,7 @@ class ScreenManager:
         i2c_port: int,
         i2c_address: int,
     ) -> None:
-        """Inicializa el controlador luma.oled SH1106 por SPI con fallback a I2C."""
+        """Initializes the luma.oled SH1106 driver over SPI with I2C fallback."""
         try:
             from luma.core.interface.serial import i2c, spi
             from luma.oled.device import sh1106
@@ -1781,39 +1777,39 @@ class ScreenManager:
             except Exception as i2c_ex:
                 logger.error(
                     f"I2C initialization failed ({i2c_ex}). "
-                    "Panel OLED NO disponible: REI sigue ejecutándose, pero la "
-                    "pantalla física queda en blanco (la UI se dibuja en un "
-                    "framebuffer virtual). Revisa /dev/spidev0.0 y que el firmware "
-                    "haya arrancado con dtparam=spi=on."
+                    "OLED display NOT available: REI continues running, but the "
+                    "physical screen stays blank (UI renders into a virtual "
+                    "framebuffer). Check /dev/spidev0.0 and verify the firmware "
+                    "booted with dtparam=spi=on."
                 )
 
         except ImportError as ex:
             self._oled_device = None
             logger.error(
-                f"luma/Pillow no disponibles ({ex}). "
-                "REI arranca sin panel OLED (framebuffer virtual)."
+                f"luma/Pillow not available ({ex}). "
+                "REI starting without physical OLED panel (virtual framebuffer)."
             )
         except Exception as ex:
             self._oled_device = None
-            logger.error(f"Error inesperado al inicializar el panel OLED: {ex}")
+            logger.error(f"Unexpected error initializing OLED panel: {ex}")
 
     @property
     def display_ready(self) -> bool:
-        """True si el panel OLED físico está inicializado y listo para renderizar."""
+        """True when the physical OLED panel is initialized and ready to render."""
         return self._oled_device is not None
 
     @property
     def current_view(self) -> Optional[BaseView]:
-        """Devuelve la vista activa en la cima de la pila de navegación."""
+        """Returns the active view at the top of the navigation stack."""
         return self._view_stack[-1] if self._view_stack else None
 
     def push_view(self, view: BaseView) -> None:
-        """Apila una nueva vista sobre la pila de navegación."""
+        """Pushes a new view onto the navigation stack."""
         self._view_stack.append(view)
         logger.debug(f"Pushed view: {view.title} (Stack depth: {len(self._view_stack)})")
 
     def pop_view(self) -> Optional[BaseView]:
-        """Extrae la vista superior de la pila manteniendo siempre la raíz."""
+        """Pops the top view while always preserving the root view."""
         if len(self._view_stack) > 1:
             popped = self._view_stack.pop()
             logger.debug(f"Popped view: {popped.title} (Stack depth: {len(self._view_stack)})")
@@ -1821,41 +1817,41 @@ class ScreenManager:
         return None
 
     def replace_view(self, view: BaseView) -> None:
-        """Reemplaza la vista superior sin modificar el resto de la pila."""
+        """Replaces the top view without altering the rest of the stack."""
         if self._view_stack:
             self._view_stack[-1] = view
         else:
             self._view_stack = [view]
 
     def pop_to_root(self) -> None:
-        """Regresa directamente a la vista raíz."""
+        """Returns directly to the root view."""
         if len(self._view_stack) > 1:
             self._view_stack = [self._view_stack[0]]
             logger.debug("Popped to root view (Stack depth: 1)")
 
     def set_root_view(self, view: BaseView) -> None:
-        """Reinicia la pila estableciendo la vista raíz."""
+        """Resets the stack by setting the root view."""
         self._view_stack = [view]
 
     def _render_error_fallback(self, err: Exception) -> None:
-        """Dibuja una pantalla de recuperación limpia si una vista falla al renderizar."""
+        """Draws a clean recovery screen if a view fails during rendering."""
         draw_frame(self._draw, self.width, self.height)
         draw_header_bar(
             self._draw,
-            "ERROR DE VISTA",
+            "VIEW ERROR",
             font=get_small_font(),
             right_badge=NoticeLevel.ERROR.value,
             width=self.width,
         )
-        msg = fit_text_px(self._draw, str(err) or "Fallo de renderizado", get_small_font(), 116)
-        self._draw.text((CONTENT_LEFT, 20), "Fallo al dibujar vista.", font=get_small_font(), fill="white")
+        msg = fit_text_px(self._draw, str(err) or "Render failure", get_small_font(), 116)
+        self._draw.text((CONTENT_LEFT, 20), "Failed to render view.", font=get_small_font(), fill="white")
         self._draw.text((CONTENT_LEFT, 32), msg, font=get_small_font(), fill="white")
         draw_footer_bar(self._draw, hints=[("arrow_left", "K3")], font=get_small_font(), width=self.width)
 
     def render(self, force: bool = False) -> Image.Image:
         """
-        Renderiza la vista activa en el búfer 128x64 de 1 bit y envía el frame
-        al panel SH1106 solo cuando existen cambios de píxeles (o `force=True`).
+        Renders the active view into the 1-bit 128x64 buffer and transfers the
+        frame to the SH1106 panel only when pixels change (or `force=True`).
         """
         self._draw.rectangle([0, 0, self.width - 1, self.height - 1], fill="black")
 
@@ -1865,7 +1861,7 @@ class ScreenManager:
                 view.update()
                 view.render(self._draw, self.width, self.height)
             except Exception as render_ex:
-                logger.exception(f"Error renderizando vista '{view.title}': {render_ex}")
+                logger.exception(f"Error rendering view '{view.title}': {render_ex}")
                 self._draw.rectangle([0, 0, self.width - 1, self.height - 1], fill="black")
                 self._render_error_fallback(render_ex)
 
@@ -1882,14 +1878,14 @@ class ScreenManager:
 
     @property
     def buffer(self) -> Image.Image:
-        """Acceso directo al búfer PIL de 1 bit actual."""
+        """Direct access to the current 1-bit PIL buffer."""
         return self._buffer
 
     def clear(self) -> None:
-        """Limpia el panel físico al cerrar la aplicación."""
+        """Clears the physical panel when shutting down the application."""
         self._last_frame_bytes = None
         if self._oled_device is not None:
             try:
                 self._oled_device.clear()
             except Exception as ex:
-                logger.debug(f"No se pudo limpiar OLED al salir: {ex}")
+                logger.debug(f"Could not clear OLED on exit: {ex}")

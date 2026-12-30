@@ -1,10 +1,9 @@
 """
-REI - Librería de Iconos Pixel-Art de Trazo Fino (20x20 px, 1-bit).
+REI - Thin-Stroke Pixel-Art Icon Library (20x20 px, 1-bit).
 
-Todos los iconos utilizan contornos limpios de 1 px y espacio negativo
-generoso para evitar el efecto de brillo/bloom excesivo en el panel OLED
-SH1106 de 1.3 pulgadas. Las matrices 20x20 se compilan una sola vez en
-imágenes PIL modo '1' cacheadas para blitting instantáneo a 30 FPS.
+All icons use clean 1 px outlines and generous negative space to prevent
+blooming/glare on the 1.3-inch SH1106 OLED display. The 20x20 matrices are
+compiled once into cached mode-'1' PIL images for instant 30 FPS blitting.
 """
 
 from functools import lru_cache
@@ -14,8 +13,8 @@ from PIL import Image, ImageDraw
 
 ICON_SIZE: int = 20
 
-# Cada sprite tiene exactamente 20 filas x 20 columnas ('#'=encendido, '.'=apagado).
-# Estilo uniforme: trazo fino de 1 px (line-art) con acentos mínimos de 2x2.
+# Each sprite is exactly 20 rows x 20 columns ('#'=lit, '.'=off).
+# Uniform style: thin 1 px line-art with minimal 2x2 accents.
 _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
     "DEFAULT": (
         "....................",
@@ -39,7 +38,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         ".........##.........",
         "....................",
     ),
-    # Engranaje de trazo fino con anillo hueco (UTILIDADES / TOOLS)
+    # Thin-stroke gear with hollow ring (UTILITIES / TOOLS)
     "TOOLS": (
         "........####........",
         "........#..#........",
@@ -62,7 +61,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "........#..#........",
         "........####........",
     ),
-    # Switch de red rack 1U de trazo fino con 4 puertos RJ45 y LEDs
+    # Thin-stroke 1U rack network switch with 4 RJ45 ports and LEDs
     "SWITCH": (
         "....................",
         "....................",
@@ -85,7 +84,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Monitor de escritorio fino con prompt >_ (ENDPOINTS PC)
+    # Thin desktop monitor with >_ prompt (PC ENDPOINTS)
     "ENDPOINT": (
         "....................",
         "..################..",
@@ -108,7 +107,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Escudo blindado de contorno fino con cerradura (BOVEDA / VAULT)
+    # Thin-outline armored shield with keyhole (VAULT)
     "VAULT": (
         "....................",
         "........####........",
@@ -131,7 +130,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Ondas Wi-Fi ligeras y simetricas de 1 px
+    # Light, symmetric 1 px Wi-Fi waves
     "NETWORK": (
         "....................",
         "....................",
@@ -154,7 +153,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Wi-Fi conectado con checkmark fino en esquina inferior derecha
+    # Connected Wi-Fi with thin checkmark in bottom-right corner
     "WIFI_OK": (
         "....................",
         "....................",
@@ -177,7 +176,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Wi-Fi con error X fino en esquina inferior derecha
+    # Wi-Fi with thin X error mark in bottom-right corner
     "WIFI_FAIL": (
         "....................",
         "....................",
@@ -200,7 +199,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Wi-Fi guardada con insignia '+' fina
+    # Saved Wi-Fi with thin '+' badge
     "WIFI_SAVED": (
         "....................",
         "....................",
@@ -223,7 +222,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Wi-Fi desconectada con diagonal limpia de 1 px
+    # Disconnected Wi-Fi with clean 1 px diagonal slash
     "WIFI_OFF": (
         "....................",
         "..#.................",
@@ -246,7 +245,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Candado ligero de contorno fino con cerradura
+    # Thin-outline padlock with keyhole
     "LOCK": (
         "....................",
         ".......######.......",
@@ -269,7 +268,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Papelera de trazo fino para olvidar red
+    # Thin-stroke trash can for forgetting a network
     "TRASH": (
         "....................",
         ".......######.......",
@@ -292,7 +291,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Globo IP de contorno fino con meridianos
+    # Thin-outline IP globe with meridians
     "IP": (
         "....................",
         ".......######.......",
@@ -315,7 +314,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Conector Serial DB9 fino (Cisco Console)
+    # Thin DB9 serial connector (Console)
     "SERIAL": (
         "....................",
         "....................",
@@ -338,7 +337,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Terminal SSH de trazo fino (ventana + >_)
+    # Thin-stroke SSH terminal (window + >_)
     "SSH": (
         "....................",
         "....................",
@@ -361,7 +360,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Escaner Radar SNMP fino con anillos y barrido
+    # Thin SNMP radar scanner with rings and sweep
     "SNMP": (
         "....................",
         ".......######.......",
@@ -384,7 +383,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Bateria de contorno fino con 3 barras ligeras
+    # Thin-outline battery with 3 light bars
     "BATTERY": (
         "....................",
         "....................",
@@ -407,7 +406,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Microprocesador / CPU / Hardware fino con pines y nucleo hueco
+    # Thin microprocessor / CPU / Hardware with pins and hollow core
     "SYSTEM": (
         "......#...#...#.....",
         "......#...#...#.....",
@@ -430,7 +429,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "......#...#...#.....",
         "....................",
     ),
-    # Tridente USB clasico de trazo fino
+    # Classic thin-stroke USB trident
     "USB": (
         ".........##.........",
         "........####........",
@@ -453,7 +452,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Conector USB HID fino con rayo interno nitido
+    # Thin USB HID connector with crisp internal bolt
     "USB_HID": (
         "......########......",
         "......#......#......",
@@ -476,7 +475,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Flechas circulares de actualizacion de 1 px
+    # 1 px circular update arrows
     "UPDATE": (
         "....................",
         "....................",
@@ -499,7 +498,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Cubo isometrico de paquete (APT) de lineas finas 1 px
+    # Thin 1 px isometric package cube (APT)
     "APT": (
         "....................",
         ".........##.........",
@@ -522,7 +521,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Arbol Git de trazo fino con 3 nodos circulares huecos
+    # Thin-stroke Git tree with 3 hollow circular nodes
     "GIT": (
         "....................",
         "...###........###...",
@@ -545,7 +544,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Rayo fino de alimentacion (contorno de 1 px)
+    # Thin power lightning bolt (1 px outline)
     "POWER": (
         "....................",
         "..........##........",
@@ -568,7 +567,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Simbolo IEC de apagado fino (1 px)
+    # Thin IEC power-off symbol (1 px)
     "POWEROFF": (
         "....................",
         ".........##.........",
@@ -591,7 +590,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Flecha circular de reinicio fina (1 px)
+    # Thin circular reboot arrow (1 px)
     "REBOOT": (
         "....................",
         "....................",
@@ -614,7 +613,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Ventana Windows de 4 paneles huecos (trazo fino 1 px)
+    # 4-pane hollow Windows icon (thin 1 px stroke)
     "WINDOWS": (
         "....................",
         "....................",
@@ -637,7 +636,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Pinguino Tux de contorno fino y limpio (LINUX HOST)
+    # Clean thin-outline Tux penguin (LINUX HOST)
     "LINUX": (
         "....................",
         ".......######.......",
@@ -660,7 +659,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Teclado fisico USB de contorno fino
+    # Thin-outline physical USB keyboard
     "KEYBOARD": (
         "....................",
         "....................",
@@ -683,7 +682,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Tecla fina con letras 'ES' (TECLADO ESPANOL)
+    # Thin keycap with 'ES' letters (SPANISH KEYBOARD)
     "ES": (
         "....................",
         "....................",
@@ -706,7 +705,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Tecla fina con letras 'US' (TECLADO INGLES)
+    # Thin keycap with 'US' letters (ENGLISH KEYBOARD)
     "US": (
         "....................",
         "....................",
@@ -729,7 +728,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Insecto / bug de contorno fino (ANALISIS MALWARE)
+    # Thin-outline bug / insect (MALWARE ANALYSIS)
     "MALWARE": (
         "....................",
         ".....#........#.....",
@@ -752,8 +751,8 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Escudo de auditoria general con checkmark fino (ANALISIS GENERAL / COMPLETO)
-    "COMPLETO": (
+    # General audit shield with thin checkmark (GENERAL ANALYSIS)
+    "GENERAL": (
         "....................",
         "........####........",
         ".....###....###.....",
@@ -775,7 +774,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Velocimetro de trazo fino con aguja (RENDIMIENTO / PERFORMANCE)
+    # Thin-stroke speedometer with needle (PERFORMANCE)
     "PERFORMANCE": (
         "....................",
         "....................",
@@ -798,7 +797,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Onda de pulso / monitoreo de estabilidad (ESTAB. / FALLOS / STABILITY)
+    # Pulse waveform / stability monitor (STABILITY / FAULTS)
     "STABILITY": (
         "....................",
         "....................",
@@ -821,7 +820,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Unidad de disco de almacenamiento con plato y LED (ALMACENAMIENTO / STORAGE)
+    # Storage drive with platter and LED (STORAGE)
     "STORAGE": (
         "....................",
         "....................",
@@ -844,7 +843,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Impresora de trazo fino con hoja superior e inferior (PERIFERICOS / PERIPHERALS)
+    # Thin-stroke printer with top and bottom paper (PERIPHERALS)
     "PERIPHERALS": (
         "....................",
         ".....##########.....",
@@ -867,7 +866,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Credencial de identidad y sesion corporativa (DOMINIO Y SESION / DOMAIN)
+    # Corporate identity and session badge (DOMAIN & SESSION)
     "DOMAIN": (
         "....................",
         "....................",
@@ -890,7 +889,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Destello IA Gemini de contorno fino y elegante (ANALISIS CON IA)
+    # Thin Gemini AI sparkle (AI ANALYSIS)
     "AI": (
         "....................",
         ".........##.........",
@@ -913,7 +912,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Portapapeles de informe de trazo fino (INFORME SIN IA / REPORT)
+    # Thin-stroke report clipboard (REPORT NO AI / REPORT)
     "REPORT": (
         "....................",
         ".......######.......",
@@ -936,7 +935,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Matriz QR limpia y aireada
+    # Clean airy QR matrix
     "QR": (
         "....................",
         ".######......######.",
@@ -959,7 +958,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Insignia circular fina de exito (SUCCESS / OK)
+    # Thin circular success badge (SUCCESS / OK)
     "SUCCESS": (
         "....................",
         ".......######.......",
@@ -982,7 +981,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Insignia circular fina de error (ERROR / FAIL)
+    # Thin circular error badge (ERROR / FAIL)
     "ERROR": (
         "....................",
         ".......######.......",
@@ -1005,7 +1004,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Triangulo fino de advertencia (WARN / WARNING)
+    # Thin warning triangle (WARN / WARNING)
     "WARN": (
         "....................",
         ".........##.........",
@@ -1028,7 +1027,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
         "....................",
         "....................",
     ),
-    # Insignia circular fina de informacion (INFO)
+    # Thin circular info badge (INFO)
     "INFO": (
         "....................",
         ".......######.......",
@@ -1053,7 +1052,7 @@ _ICON_SPRITES: Dict[str, Tuple[str, ...]] = {
     ),
 }
 
-# Alias semánticos y retrocompatibles hacia nombres canónicos
+# Semantic and compatibility aliases pointing to canonical icon keys
 _ICON_ALIASES: Dict[str, str] = {
     "WIFI": "NETWORK",
     "OPEN": "NETWORK",
@@ -1062,55 +1061,38 @@ _ICON_ALIASES: Dict[str, str] = {
     "SWITCHES": "SWITCH",
     "PC": "ENDPOINT",
     "SHIELD": "VAULT",
-    "UTILIDADES": "TOOLS",
+    "UTILITIES": "TOOLS",
     "UTIL": "TOOLS",
-    "ALIMENTACION": "POWER",
-    "APAGAR": "POWEROFF",
     "SHUTDOWN": "POWEROFF",
-    "REINICIAR": "REBOOT",
     "RESTART": "REBOOT",
-    "ACTUALIZACION": "UPDATE",
-    "ACTUALIZACIONES": "UPDATE",
+    "UPDATES": "UPDATE",
     "UPGRADE": "UPDATE",
     "SYNC": "UPDATE",
-    "SISTEMA_APT": "APT",
     "PKG": "APT",
     "GITHUB": "GIT",
     "REPO": "GIT",
-    "PROGRAMA": "GIT",
     "KEY": "KEYBOARD",
-    "TECLADO": "KEYBOARD",
     "WIFI_SUCCESS": "WIFI_OK",
     "WIFI_CONNECTED": "WIFI_OK",
     "WIFI_ERROR": "WIFI_FAIL",
     "DISCONNECT": "WIFI_OFF",
     "SAVED": "WIFI_SAVED",
-    "GUARDADA": "WIFI_SAVED",
     "OK": "SUCCESS",
     "FAIL": "ERROR",
     "WARNING": "WARN",
-    "AVISO": "WARN",
     "QRCODE": "QR",
     "GEMINI": "AI",
-    "INFORME": "REPORT",
     "USB_NORMAL": "USB",
     "USB_GADGET": "USB_HID",
-    "ESPAÑOL": "ES",
-    "ESPANOL": "ES",
-    "INGLES": "US",
-    "GENERAL": "COMPLETO",
-    "RENDIMIENTO": "PERFORMANCE",
-    "ESTABILIDAD": "STABILITY",
-    "ALMACENAMIENTO": "STORAGE",
-    "PERIFERICOS": "PERIPHERALS",
-    "DOMINIO": "DOMAIN",
+    "SPANISH": "ES",
+    "ENGLISH": "US",
     "FORGET": "TRASH",
     "DELETE": "TRASH",
 }
 
 
 def resolve_icon_name(icon_name: str) -> str:
-    """Resuelve un nombre o alias de icono a su clave canónica registrada."""
+    """Resolves an icon name or alias to its registered canonical key."""
     token = (icon_name or "").upper().strip()
     if token in _ICON_SPRITES:
         return token
@@ -1122,7 +1104,7 @@ def resolve_icon_name(icon_name: str) -> str:
 
 @lru_cache(maxsize=64)
 def get_icon_bitmap(canonical_name: str) -> Image.Image:
-    """Compila y cachea una matriz ASCII 20x20 en un objeto PIL Image modo '1'."""
+    """Compiles and caches a 20x20 ASCII matrix into a mode-'1' PIL Image."""
     grid = _ICON_SPRITES.get(canonical_name, _ICON_SPRITES["DEFAULT"])
     img = Image.new("1", (ICON_SIZE, ICON_SIZE), 0)
     pixels = img.load()
@@ -1135,13 +1117,13 @@ def get_icon_bitmap(canonical_name: str) -> Image.Image:
 
 class IconRenderer:
     """
-    Motor de iconos pixel-art 20x20 de trazo fino para la pantalla OLED SH1106.
-    Renderiza sprites monocromáticos cacheados centrados en (cx, cy).
+    Thin-stroke 20x20 pixel-art icon engine for the SH1106 OLED display.
+    Renders cached monochrome sprites centered at (cx, cy).
     """
 
     @classmethod
     def list_icons(cls) -> List[str]:
-        """Devuelve la lista ordenada de todos los nombres y alias válidos."""
+        """Returns the sorted list of all valid icon names and aliases."""
         return sorted(set(_ICON_SPRITES.keys()) | set(_ICON_ALIASES.keys()))
 
     @classmethod
@@ -1155,7 +1137,7 @@ class IconRenderer:
         center_y: Optional[int] = None,
         fill: str = "white",
     ) -> None:
-        """Dibuja el icono solicitado centrado en (cx, cy) sobre el canvas PIL."""
+        """Draws the requested icon centered at (cx, cy) onto the PIL canvas."""
         if center_x is not None:
             cx = center_x
         if center_y is not None:

@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
 #
-# deploy_pi.sh — Despliega el árbol de trabajo local a la Raspberry Pi (REI).
+# deploy_pi.sh — Deploys the local working tree to the Raspberry Pi (REI).
 #
-# La Pi es un Pi Zero 2 W con Raspberry Pi OS 32-bit (armv7l): no puede
-# ejecutar el binario de opencode (solo hay builds x64/arm64), así que el
-# agente corre en el PC y este script sincroniza y reinicia el servicio allí.
+# The Pi is a Pi Zero 2 W running 32-bit Raspberry Pi OS (armv7l): it cannot
+# run the opencode binary (x64/arm64 builds only), so the agent runs on the
+# workstation and this script syncs and restarts the service over SSH.
 #
-# Uso:
-#   tools/deploy_pi.sh                 # sincroniza y reinicia rei.service
-#   tools/deploy_pi.sh --deps          # además instala requirements.txt
-#   tools/deploy_pi.sh --tests         # además ejecuta la suite de tests
-#   tools/deploy_pi.sh --no-restart    # solo sincroniza
-#   tools/deploy_pi.sh --clean         # borra en la Pi lo no versionado
-#   tools/deploy_pi.sh --force         # reinicia aunque fallen los tests
+# Usage:
+#   tools/deploy_pi.sh                 # sync and restart rei.service
+#   tools/deploy_pi.sh --deps          # also install requirements.txt
+#   tools/deploy_pi.sh --tests         # also run the test suite
+#   tools/deploy_pi.sh --no-restart    # sync only
+#   tools/deploy_pi.sh --clean         # delete untracked files on the Pi
+#   tools/deploy_pi.sh --force         # restart even if tests fail
 #
-# Variables de entorno:
-#   REI_PI_HOST  alias SSH de la Pi (por defecto: rei-pi)
-#   REI_PI_DIR   ruta remota del proyecto (por defecto: /home/raspi/rei)
+# Environment variables:
+#   REI_PI_HOST  SSH alias for the Pi (default: rei-pi)
+#   REI_PI_DIR   remote project path (default: /home/raspi/rei)
 
 set -euo pipefail
 
@@ -46,26 +46,26 @@ while [ $# -gt 0 ]; do
         --no-restart) DO_RESTART=0 ;;
         --force)      FORCE=1 ;;
         -h|--help)    usage 0 ;;
-        *)            err "Opción desconocida: $1"; usage 1 ;;
+        *)            err "Unknown option: $1"; usage 1 ;;
     esac
     shift
 done
 
-# --- Validación previa -------------------------------------------------------
+# --- Pre-flight validation ---------------------------------------------------
 if [ ! -f main.py ] || [ ! -d core ]; then
-    err "Este script debe ejecutarse desde la raíz del repositorio REI."
+    err "This script must be run from the root of the REI repository."
     exit 1
 fi
 
 if ! ssh -o BatchMode=yes "$HOST" true 2>/dev/null; then
-    err "Sin acceso SSH sin contraseña a '$HOST'."
-    err "Prueba: ssh -v $HOST  (alias en ~/.ssh/config)"
+    err "Passwordless SSH access to '$HOST' failed."
+    err "Try: ssh -v $HOST  (alias in ~/.ssh/config)"
     exit 1
 fi
 
-# --- Sincronización ----------------------------------------------------------
-# Se usa tar por streaming porque rsync no está instalado en el PC de trabajo.
-log "Sincronizando → $HOST:$REMOTE_DIR"
+# --- Sync --------------------------------------------------------------------
+# Uses streaming tar because rsync is not installed on the workstation.
+log "Syncing → $HOST:$REMOTE_DIR"
 tar -czf - \
     --exclude='.git' \
     --exclude='.venv' \
@@ -84,51 +84,50 @@ tar -czf - \
     . | ssh "$HOST" "mkdir -p '$REMOTE_DIR' && tar -xzf - -C '$REMOTE_DIR'"
 
 if [ "$DO_CLEAN" -eq 1 ]; then
-    log "Limpiando archivos no versionados en la Pi"
+    log "Cleaning untracked files on the Pi"
     ssh "$HOST" "git -C '$REMOTE_DIR' clean -xfd -e .venv -e 'config/settings.json' -e 'data/reports'" || \
-        err "git clean falló (revisa que $REMOTE_DIR sea un repositorio git)"
+        err "git clean failed (verify that $REMOTE_DIR is a git repository)"
 fi
 
-# --- Dependencias ------------------------------------------------------------
+# --- Dependencies ------------------------------------------------------------
 if [ "$DO_DEPS" -eq 1 ]; then
-    log "Instalando requirements.txt en el venv de la Pi"
+    log "Installing requirements.txt into the Pi's venv"
     ssh "$HOST" "cd '$REMOTE_DIR' && .venv/bin/pip install --quiet -r requirements.txt"
 fi
 
 # --- Tests -------------------------------------------------------------------
-# En la Pi (Cortex-A53 a 1 GHz) el arranque de uvicorn puede tardar más que el
-# `time.sleep(0.5)` de tests/test_endpoints.py, así que el test de /w/ALL es
-# intermitente bajo carga. Se reintenta una vez antes de darlo por fallido.
+# On the Pi (Cortex-A53 @ 1 GHz), uvicorn startup can take longer under load,
+# causing occasional transient timing failures. Retry once before failing.
 if [ "$DO_TESTS" -eq 1 ]; then
     for attempt in 1 2; do
-        log "Ejecutando tests en la Pi (intento $attempt/2)"
+        log "Running tests on the Pi (attempt $attempt/2)"
         if ssh "$HOST" "cd '$REMOTE_DIR' && .venv/bin/python -m unittest discover -s tests"; then
             TESTS_OK=1
             break
         fi
         if [ "$attempt" -eq 1 ]; then
-            err "La suite falló; se reintenta (test_web_server_payload_serving es intermitente en la Pi)."
+            err "Test suite failed; retrying once."
         fi
     done
 
     if [ "${TESTS_OK:-0}" -ne 1 ]; then
         if [ "$FORCE" -eq 1 ]; then
-            err "Tests fallidos, pero --force está activo: se reinicia igualmente."
+            err "Tests failed, but --force is active: restarting anyway."
         else
-            err "Los tests fallaron en la Pi; no se reinicia el servicio."
-            err "Usa --force para reiniciar de todos modos."
+            err "Tests failed on the Pi; skipping service restart."
+            err "Use --force to restart anyway."
             exit 1
         fi
     fi
 fi
 
-# --- Reinicio del servicio ---------------------------------------------------
+# --- Service restart ---------------------------------------------------------
 if [ "$DO_RESTART" -eq 1 ]; then
-    log "Reiniciando $SERVICE"
+    log "Restarting $SERVICE"
     ssh "$HOST" "sudo systemctl restart '$SERVICE' && sleep 2 && systemctl is-active '$SERVICE'"
 
-    log "Últimas líneas del journal"
+    log "Recent journal lines"
     ssh "$HOST" "sudo journalctl -u '$SERVICE' -n 15 --no-pager"
 fi
 
-log "Listo."
+log "Done."

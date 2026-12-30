@@ -52,10 +52,10 @@ def validate_wifi_password(
     Preserves internal/edge whitespace since spaces can be part of a real PSK.
     """
     if password is None or password == "":
-        return False, "Ingrese una clave", WiFiErrorCode.AUTH_FAILED
+        return False, "Enter a password", WiFiErrorCode.AUTH_FAILED
 
     if any(ord(ch) < 32 or ord(ch) == 127 for ch in password):
-        return False, "Caracter no valido", WiFiErrorCode.AUTH_FAILED
+        return False, "Invalid character", WiFiErrorCode.AUTH_FAILED
 
     sec = (security or "").upper()
     is_hex = all(ch in _HEX_CHARS for ch in password)
@@ -63,17 +63,17 @@ def validate_wifi_password(
     if "WEP" in sec:
         if len(password) in (5, 13) or (len(password) in (10, 26) and is_hex):
             return True, "", WiFiErrorCode.NONE
-        return False, "WEP: 5/13 o hex", WiFiErrorCode.AUTH_FAILED
+        return False, "WEP: 5/13 or hex", WiFiErrorCode.AUTH_FAILED
 
     if any(tok in sec for tok in ("WPA", "SAE", "PSK")):
         if len(password) < 8:
-            return False, "Min. 8 caracteres", WiFiErrorCode.AUTH_FAILED
+            return False, "Min. 8 chars", WiFiErrorCode.AUTH_FAILED
         if len(password) > 64 or (len(password) == 64 and not is_hex):
-            return False, "Max. 63 caracteres", WiFiErrorCode.AUTH_FAILED
+            return False, "Max. 63 chars", WiFiErrorCode.AUTH_FAILED
         return True, "", WiFiErrorCode.NONE
 
     if len(password) > 64 or (len(password) == 64 and not is_hex):
-        return False, "Max. 63 caracteres", WiFiErrorCode.AUTH_FAILED
+        return False, "Max. 63 chars", WiFiErrorCode.AUTH_FAILED
 
     return True, "", WiFiErrorCode.NONE
 
@@ -210,9 +210,9 @@ class WiFiManager:
                 "security": "WPA2-PSK",
                 "autoconnect": True,
             },
-            "Oficina_Clave": {
+            "Office_StaleKey": {
                 "profile_id": "mock-uuid-3",
-                "name": "Oficina_Clave",
+                "name": "Office_StaleKey",
                 "password": "old-password",
                 "server_password": "new-password",
                 "security": "WPA2-PSK",
@@ -225,7 +225,7 @@ class WiFiManager:
             {"ssid": "Guest_WiFi", "signal_pct": 68, "security": "Open", "frequency": "2.4GHz", "channel": 1},
             {"ssid": "Switch_Mgmt", "signal_pct": 55, "security": "WPA3-SAE", "frequency": "5GHz", "channel": 44},
             {"ssid": "IT_Dep_Secure", "signal_pct": 48, "security": "WPA2-PSK", "frequency": "2.4GHz", "channel": 11},
-            {"ssid": "Oficina_Clave", "signal_pct": 62, "security": "WPA2-PSK", "frequency": "2.4GHz", "channel": 3},
+            {"ssid": "Office_StaleKey", "signal_pct": 62, "security": "WPA2-PSK", "frequency": "2.4GHz", "channel": 3},
         ]
 
     @staticmethod
@@ -328,7 +328,7 @@ class WiFiManager:
                     )
                     return networks, None, WiFiErrorCode.NONE
 
-                raw_err = (res.stderr or res.stdout or "Error al escanear").strip()
+                raw_err = (res.stderr or res.stdout or "Scan error").strip()
                 err_code, short_msg, _ = self._classify_error(raw_err, had_password=False)
                 logger.warning(f"nmcli scan failed ({err_code.value}): {raw_err}")
                 self._last_scan_error = short_msg
@@ -337,14 +337,14 @@ class WiFiManager:
                 if "networkmanager is not running" not in raw_err.lower():
                     return [], short_msg, err_code
             except subprocess.TimeoutExpired:
-                self._last_scan_error = "Tiempo agotado"
+                self._last_scan_error = "Timed out"
                 self._last_scan_error_code = WiFiErrorCode.TIMEOUT
-                return [], "Tiempo agotado", WiFiErrorCode.TIMEOUT
+                return [], "Timed out", WiFiErrorCode.TIMEOUT
             except Exception as ex:
                 logger.debug(f"nmcli scan exception: {ex}")
-                self._last_scan_error = "Error al escanear"
+                self._last_scan_error = "Scan error"
                 self._last_scan_error_code = WiFiErrorCode.UNKNOWN
-                return [], "Error al escanear", WiFiErrorCode.UNKNOWN
+                return [], "Scan error", WiFiErrorCode.UNKNOWN
 
         # 2. Try iwlist scan
         if iwlist_bin:
@@ -363,7 +363,7 @@ class WiFiManager:
                         active_ssid=active_ssid,
                     )
                     return networks, None, WiFiErrorCode.NONE
-                raw_err = (res.stderr or res.stdout or "Error iwlist").strip()
+                raw_err = (res.stderr or res.stdout or "iwlist error").strip()
                 err_code, short_msg, _ = self._classify_error(raw_err, had_password=False)
                 logger.warning(f"iwlist scan failed: {raw_err}")
                 self._last_scan_error = short_msg
@@ -371,12 +371,12 @@ class WiFiManager:
                 return [], short_msg, err_code
             except Exception as ex:
                 logger.debug(f"iwlist scan failed: {ex}")
-                self._last_scan_error = "Error al escanear"
+                self._last_scan_error = "Scan error"
                 self._last_scan_error_code = WiFiErrorCode.UNKNOWN
-                return [], "Error al escanear", WiFiErrorCode.UNKNOWN
+                return [], "Scan error", WiFiErrorCode.UNKNOWN
 
         if wpa_cli_bin or os.path.exists(f"/sys/class/net/{self.interface}"):
-            return [], "Escaner no disponible", WiFiErrorCode.MANAGER_UNAVAILABLE
+            return [], "Scanner unavailable", WiFiErrorCode.MANAGER_UNAVAILABLE
 
         # Development environment without wireless tools or physical interface
         return self._get_simulated_networks(), None, WiFiErrorCode.NONE
@@ -612,8 +612,8 @@ class WiFiManager:
         security_hint: Optional[str] = None,
     ) -> Tuple[bool, str, Dict[str, Any]]:
         """Builds a uniform success payload when the interface is already linked to ssid."""
-        ip_addr = active.get("ip_address") or self._get_interface_ip() or "Asignada"
-        return True, sanitize_oled_text(f"Ya conectado a {ssid}"), {
+        ip_addr = active.get("ip_address") or self._get_interface_ip() or "Assigned"
+        return True, sanitize_oled_text(f"Already on {ssid}"), {
             "ssid": ssid,
             "already_connected": True,
             "ip_address": ip_addr,
@@ -636,7 +636,7 @@ class WiFiManager:
         """
         ssid = ssid.strip()
         if not ssid:
-            return False, "SSID no valido", {"error_code": WiFiErrorCode.NO_NETWORK_FOUND.value}
+            return False, "Invalid SSID", {"error_code": WiFiErrorCode.NO_NETWORK_FOUND.value}
 
         active = self.get_active_connection()
         if active and active.get("ssid") == ssid:
@@ -646,22 +646,22 @@ class WiFiManager:
             time.sleep(0.5)
             prof = self._mock_saved_profiles.get(ssid)
             if not prof:
-                return False, "Falta la clave", {
+                return False, "Password required", {
                     "ssid": ssid,
-                    "reason": "Sin perfil guardado",
+                    "reason": "No saved profile",
                     "error_code": WiFiErrorCode.SECRETS_REQUIRED.value,
                     "needs_password": True,
                 }
             if prof.get("password") != prof.get("server_password"):
-                return False, "Clave incorrecta", {
+                return False, "Wrong password", {
                     "ssid": ssid,
-                    "reason": "La clave guardada fallo",
+                    "reason": "Saved key failed",
                     "error_code": WiFiErrorCode.AUTH_FAILED.value,
                     "needs_password": True,
                 }
             self._mock_active_ssid = ssid
             cat = next((c for c in self._mock_catalog if c["ssid"] == ssid), {})
-            return True, sanitize_oled_text(f"Conectado a {ssid}"), {
+            return True, sanitize_oled_text(f"Connected to {ssid}"), {
                 "ssid": ssid,
                 "ip_address": "192.168.1.142",
                 "gateway": "192.168.1.1",
@@ -680,9 +680,9 @@ class WiFiManager:
                 target_uuid = matches[0].profile_id if matches else None
 
             if not target_uuid:
-                return False, "Falta la clave", {
+                return False, "Password required", {
                     "ssid": ssid,
-                    "reason": "Ingrese nueva clave",
+                    "reason": "Enter new password",
                     "error_code": WiFiErrorCode.SECRETS_REQUIRED.value,
                     "needs_password": True,
                 }
@@ -695,15 +695,15 @@ class WiFiManager:
                 )
                 if res.returncode == 0:
                     ip_addr = self._wait_for_ip(max_wait=4.0)
-                    return True, sanitize_oled_text(f"Conectado a {ssid}"), {
+                    return True, sanitize_oled_text(f"Connected to {ssid}"), {
                         "ssid": ssid,
-                        "ip_address": ip_addr or "Asignada (DHCP)",
+                        "ip_address": ip_addr or "Assigned (DHCP)",
                         "interface": self.interface,
                         "profile_id": target_uuid,
                         "used_saved": True,
                     }
 
-                raw_err = (res.stderr or res.stdout or "Error de conexion").strip()
+                raw_err = (res.stderr or res.stdout or "Connection error").strip()
                 err_code, short_msg, hint = self._classify_error(raw_err, had_password=False)
                 logger.warning(f"nmcli saved connect failed for '{ssid}' ({err_code.value}): {raw_err}")
                 needs_pw = err_code in (
@@ -712,7 +712,7 @@ class WiFiManager:
                     WiFiErrorCode.PROFILE_CONFLICT,
                 )
                 if needs_pw:
-                    hint = "Ingrese nueva clave"
+                    hint = "Enter new password"
                 return False, short_msg, {
                     "ssid": ssid,
                     "error_code": err_code.value,
@@ -722,14 +722,14 @@ class WiFiManager:
                     "raw_error": raw_err,
                 }
             except subprocess.TimeoutExpired:
-                return False, "Tiempo agotado", {
+                return False, "Timed out", {
                     "ssid": ssid,
                     "error_code": WiFiErrorCode.TIMEOUT.value,
-                    "reason": "AP no respondio",
+                    "reason": "AP did not respond",
                     "needs_password": False,
                 }
             except Exception as ex:
-                return False, "Error de conexion", {
+                return False, "Connection error", {
                     "ssid": ssid,
                     "error_code": WiFiErrorCode.UNKNOWN.value,
                     "reason": shorten_oled_label(str(ex), 19),
@@ -743,9 +743,9 @@ class WiFiManager:
                 matches = self._find_profiles_for_ssid(ssid)
                 target_id = matches[0].profile_id if matches else None
             if not target_id:
-                return False, "Falta la clave", {
+                return False, "Password required", {
                     "ssid": ssid,
-                    "reason": "Ingrese nueva clave",
+                    "reason": "Enter new password",
                     "error_code": WiFiErrorCode.SECRETS_REQUIRED.value,
                     "needs_password": True,
                 }
@@ -758,10 +758,10 @@ class WiFiManager:
                 used_saved=True,
             )
 
-        return False, "Sin gestor Wi-Fi", {
+        return False, "No Wi-Fi manager", {
             "ssid": ssid,
             "error_code": WiFiErrorCode.MANAGER_UNAVAILABLE.value,
-            "reason": "Falta nmcli/wpa_cli",
+            "reason": "Missing nmcli/wpa",
         }
 
     def connect_network(
@@ -781,9 +781,9 @@ class WiFiManager:
         """
         ssid = ssid.strip()
         if not ssid:
-            return False, "SSID no valido", {
+            return False, "Invalid SSID", {
                 "error_code": WiFiErrorCode.NO_NETWORK_FOUND.value,
-                "reason": "Nombre de red vacio",
+                "reason": "Empty network name",
             }
 
         # 1. Pre-flight check: already connected to this exact SSID
@@ -796,10 +796,10 @@ class WiFiManager:
         # 2. Pre-flight check: Enterprise 802.1X requires identity/cert beyond simple PSK
         if security_hint and any(t in security_hint.upper() for t in ("802.1X", "EAP", "ENTERPRISE")):
             if not profile_id and not self._find_profiles_for_ssid(ssid):
-                return False, "Requiere 802.1X", {
+                return False, "Requires 802.1X", {
                     "ssid": ssid,
                     "error_code": WiFiErrorCode.ENTERPRISE_UNSUPPORTED.value,
-                    "reason": "No soportado aqui",
+                    "reason": "Not supported here",
                     "needs_password": False,
                 }
 
@@ -807,10 +807,10 @@ class WiFiManager:
         if password is not None and password == "" and (
             force_update or (security_hint is not None and "OPEN" not in security_hint.upper())
         ):
-            return False, "Clave vacia", {
+            return False, "Empty password", {
                 "ssid": ssid,
                 "error_code": WiFiErrorCode.AUTH_FAILED.value,
-                "reason": "Ingrese una clave",
+                "reason": "Enter a password",
                 "needs_password": True,
             }
 
@@ -835,9 +835,9 @@ class WiFiManager:
         if self._is_dry_run():
             time.sleep(0.6)
             if password is not None and password.lower() in ("wrong", "error", "invalid"):
-                return False, "Clave incorrecta", {
+                return False, "Wrong password", {
                     "ssid": ssid,
-                    "reason": "Verifique la clave",
+                    "reason": "Check password",
                     "error_code": WiFiErrorCode.AUTH_FAILED.value,
                     "needs_password": True,
                 }
@@ -853,7 +853,7 @@ class WiFiManager:
                 "autoconnect": True,
             }
             self._mock_active_ssid = ssid
-            return True, sanitize_oled_text(f"Conectado a {ssid}"), {
+            return True, sanitize_oled_text(f"Connected to {ssid}"), {
                 "ssid": ssid,
                 "ip_address": "192.168.1.142",
                 "gateway": "192.168.1.1",
@@ -911,19 +911,19 @@ class WiFiManager:
 
                 if res.returncode == 0:
                     ip_addr = self._wait_for_ip(max_wait=4.0)
-                    return True, sanitize_oled_text(f"Conectado a {ssid}"), {
+                    return True, sanitize_oled_text(f"Connected to {ssid}"), {
                         "ssid": ssid,
-                        "ip_address": ip_addr or "Asignada (DHCP)",
+                        "ip_address": ip_addr or "Assigned (DHCP)",
                         "interface": self.interface,
                     }
 
-                raw_err = (res.stderr or res.stdout or "Error de conexion").strip()
+                raw_err = (res.stderr or res.stdout or "Connection error").strip()
                 err_code, short_msg, hint = self._classify_error(raw_err, had_password=(password is not None))
                 # After profile-conflict cleanup retry, remaining secret/profile failure means auth rejected
                 if err_code == WiFiErrorCode.PROFILE_CONFLICT:
                     err_code = WiFiErrorCode.AUTH_FAILED
-                    short_msg = "Clave incorrecta"
-                    hint = "Verifique la clave"
+                    short_msg = "Wrong password"
+                    hint = "Check password"
                 logger.warning(f"nmcli connect failed for '{ssid}' ({err_code.value}): {raw_err}")
                 return False, short_msg, {
                     "ssid": ssid,
@@ -933,14 +933,14 @@ class WiFiManager:
                     "raw_error": raw_err,
                 }
             except subprocess.TimeoutExpired:
-                return False, "Tiempo agotado", {
+                return False, "Timed out", {
                     "ssid": ssid,
                     "error_code": WiFiErrorCode.TIMEOUT.value,
-                    "reason": "AP no respondio",
+                    "reason": "AP did not respond",
                     "needs_password": False,
                 }
             except Exception as ex:
-                return False, "Error de conexion", {
+                return False, "Connection error", {
                     "ssid": ssid,
                     "error_code": WiFiErrorCode.UNKNOWN.value,
                     "reason": shorten_oled_label(str(ex), 19),
@@ -957,10 +957,10 @@ class WiFiManager:
                 timeout=timeout,
             )
 
-        return False, "Sin gestor Wi-Fi", {
+        return False, "No Wi-Fi manager", {
             "ssid": ssid,
             "error_code": WiFiErrorCode.MANAGER_UNAVAILABLE.value,
-            "reason": "Falta nmcli/wpa_cli",
+            "reason": "Missing nmcli/wpa",
         }
 
     def disconnect_network(self, ssid: Optional[str] = None) -> Tuple[bool, str, Dict[str, Any]]:
@@ -968,9 +968,9 @@ class WiFiManager:
         if self._is_dry_run():
             prev = self._mock_active_ssid or ssid or self.interface
             if ssid and self._mock_active_ssid and self._mock_active_ssid != ssid:
-                return False, "Red no activa", {"ssid": ssid, "error_code": WiFiErrorCode.NO_NETWORK_FOUND.value}
+                return False, "Network inactive", {"ssid": ssid, "error_code": WiFiErrorCode.NO_NETWORK_FOUND.value}
             self._mock_active_ssid = None
-            return True, "Desconectado OK", {"ssid": prev, "interface": self.interface}
+            return True, "Disconnected OK", {"ssid": prev, "interface": self.interface}
 
         nmcli_bin = shutil.which("nmcli")
         if nmcli_bin:
@@ -981,30 +981,30 @@ class WiFiManager:
                 else:
                     res = self._run_nmcli(nmcli_bin, ["device", "disconnect", self.interface], timeout=8)
                 if res.returncode == 0:
-                    return True, "Desconectado OK", {"ssid": (active or {}).get("ssid") or ssid or "", "interface": self.interface}
-                raw_err = (res.stderr or res.stdout or "Error al desconectar").strip()
+                    return True, "Disconnected OK", {"ssid": (active or {}).get("ssid") or ssid or "", "interface": self.interface}
+                raw_err = (res.stderr or res.stdout or "Disconnect error").strip()
                 err_code, short_msg, hint = self._classify_error(raw_err, had_password=False)
                 return False, short_msg, {"ssid": ssid or "", "error_code": err_code.value, "reason": hint, "raw_error": raw_err}
             except Exception as ex:
-                return False, "Error al desconectar", {"ssid": ssid or "", "error_code": WiFiErrorCode.UNKNOWN.value, "reason": shorten_oled_label(str(ex), 19)}
+                return False, "Disconnect error", {"ssid": ssid or "", "error_code": WiFiErrorCode.UNKNOWN.value, "reason": shorten_oled_label(str(ex), 19)}
 
         wpa_cli_bin = shutil.which("wpa_cli")
         if wpa_cli_bin:
             try:
                 res = subprocess.run([wpa_cli_bin, "-i", self.interface, "disconnect"], capture_output=True, text=True, timeout=5)
                 if res.returncode == 0 and "OK" in (res.stdout or "").upper():
-                    return True, "Desconectado OK", {"ssid": ssid or "", "interface": self.interface}
-                return False, "Error al desconectar", {"ssid": ssid or "", "error_code": WiFiErrorCode.UNKNOWN.value}
+                    return True, "Disconnected OK", {"ssid": ssid or "", "interface": self.interface}
+                return False, "Disconnect error", {"ssid": ssid or "", "error_code": WiFiErrorCode.UNKNOWN.value}
             except Exception as ex:
-                return False, "Error al desconectar", {"ssid": ssid or "", "error_code": WiFiErrorCode.UNKNOWN.value, "reason": shorten_oled_label(str(ex), 19)}
+                return False, "Disconnect error", {"ssid": ssid or "", "error_code": WiFiErrorCode.UNKNOWN.value, "reason": shorten_oled_label(str(ex), 19)}
 
-        return False, "Sin gestor Wi-Fi", {"ssid": ssid or "", "error_code": WiFiErrorCode.MANAGER_UNAVAILABLE.value}
+        return False, "No Wi-Fi manager", {"ssid": ssid or "", "error_code": WiFiErrorCode.MANAGER_UNAVAILABLE.value}
 
     def forget_network(self, ssid: str, profile_id: Optional[str] = None) -> Tuple[bool, str, Dict[str, Any]]:
         """Deletes stored connection profile(s) for an SSID."""
         ssid = ssid.strip()
         if not ssid and not profile_id:
-            return False, "SSID no valido", {"error_code": WiFiErrorCode.NO_NETWORK_FOUND.value}
+            return False, "Invalid SSID", {"error_code": WiFiErrorCode.NO_NETWORK_FOUND.value}
 
         if self._is_dry_run():
             removed = self._mock_saved_profiles.pop(ssid, None)
@@ -1017,8 +1017,8 @@ class WiFiManager:
             if self._mock_active_ssid == ssid:
                 self._mock_active_ssid = None
             if removed:
-                return True, "Red olvidada OK", {"ssid": ssid}
-            return False, "Perfil no hallado", {"ssid": ssid, "error_code": WiFiErrorCode.NO_NETWORK_FOUND.value}
+                return True, "Network forgotten", {"ssid": ssid}
+            return False, "Profile not found", {"ssid": ssid, "error_code": WiFiErrorCode.NO_NETWORK_FOUND.value}
 
         nmcli_bin = shutil.which("nmcli")
         if nmcli_bin:
@@ -1026,11 +1026,11 @@ class WiFiManager:
             if profile_id and profile_id not in uuids:
                 uuids.append(profile_id)
             if not uuids:
-                return False, "Perfil no hallado", {"ssid": ssid, "error_code": WiFiErrorCode.NO_NETWORK_FOUND.value}
+                return False, "Profile not found", {"ssid": ssid, "error_code": WiFiErrorCode.NO_NETWORK_FOUND.value}
             deleted = self._delete_nmcli_profiles(nmcli_bin, uuids)
             if deleted > 0:
-                return True, "Red olvidada OK", {"ssid": ssid, "deleted": deleted}
-            return False, "Error al olvidar", {"ssid": ssid, "error_code": WiFiErrorCode.UNKNOWN.value}
+                return True, "Network forgotten", {"ssid": ssid, "deleted": deleted}
+            return False, "Forget error", {"ssid": ssid, "error_code": WiFiErrorCode.UNKNOWN.value}
 
         wpa_cli_bin = shutil.which("wpa_cli")
         if wpa_cli_bin:
@@ -1038,7 +1038,7 @@ class WiFiManager:
             if profile_id and profile_id not in ids:
                 ids.append(profile_id)
             if not ids:
-                return False, "Perfil no hallado", {"ssid": ssid, "error_code": WiFiErrorCode.NO_NETWORK_FOUND.value}
+                return False, "Profile not found", {"ssid": ssid, "error_code": WiFiErrorCode.NO_NETWORK_FOUND.value}
             ok_any = False
             for net_id in ids:
                 res = subprocess.run([wpa_cli_bin, "-i", self.interface, "remove_network", str(net_id)], capture_output=True, text=True, timeout=5)
@@ -1046,10 +1046,10 @@ class WiFiManager:
                     ok_any = True
             if ok_any:
                 subprocess.run([wpa_cli_bin, "-i", self.interface, "save_config"], capture_output=True, text=True, timeout=5)
-                return True, "Red olvidada OK", {"ssid": ssid}
-            return False, "Error al olvidar", {"ssid": ssid, "error_code": WiFiErrorCode.UNKNOWN.value}
+                return True, "Network forgotten", {"ssid": ssid}
+            return False, "Forget error", {"ssid": ssid, "error_code": WiFiErrorCode.UNKNOWN.value}
 
-        return False, "Sin gestor Wi-Fi", {"ssid": ssid, "error_code": WiFiErrorCode.MANAGER_UNAVAILABLE.value}
+        return False, "No Wi-Fi manager", {"ssid": ssid, "error_code": WiFiErrorCode.MANAGER_UNAVAILABLE.value}
 
     def _delete_nmcli_profiles(self, nmcli_bin: str, uuids: List[str]) -> int:
         deleted = 0
@@ -1083,10 +1083,10 @@ class WiFiManager:
                 )
                 net_id = res.stdout.strip()
                 if not net_id.isdigit():
-                    return False, "Error wpa_cli", {
+                    return False, "wpa_cli error", {
                         "ssid": ssid,
                         "error_code": WiFiErrorCode.UNKNOWN.value,
-                        "reason": "No creo perfil",
+                        "reason": "Could not add net",
                     }
                 created_new = True
 
@@ -1100,7 +1100,7 @@ class WiFiManager:
             if "OK" not in (r_ssid.stdout or "").upper():
                 if created_new:
                     subprocess.run([wpa_cli_bin, "-i", self.interface, "remove_network", net_id], capture_output=True, timeout=5)
-                return False, "SSID invalido", {"ssid": ssid, "error_code": WiFiErrorCode.UNKNOWN.value}
+                return False, "Invalid SSID", {"ssid": ssid, "error_code": WiFiErrorCode.UNKNOWN.value}
 
             if password:
                 escaped_psk = self._escape_wpa_str(password)
@@ -1121,10 +1121,10 @@ class WiFiManager:
             if "OK" not in (r_key.stdout or "").upper():
                 if created_new:
                     subprocess.run([wpa_cli_bin, "-i", self.interface, "remove_network", net_id], capture_output=True, timeout=5)
-                return False, "Clave invalida", {
+                return False, "Invalid password", {
                     "ssid": ssid,
                     "error_code": WiFiErrorCode.AUTH_FAILED.value,
-                    "reason": "Formato PSK invalido",
+                    "reason": "Invalid PSK format",
                     "needs_password": True,
                 }
 
@@ -1138,7 +1138,7 @@ class WiFiManager:
                 used_saved=False,
             )
         except Exception as ex:
-            return False, "Error wpa_cli", {
+            return False, "wpa_cli error", {
                 "ssid": ssid,
                 "error_code": WiFiErrorCode.UNKNOWN.value,
                 "reason": shorten_oled_label(str(ex), 19),
@@ -1163,10 +1163,10 @@ class WiFiManager:
         if res_sel.returncode != 0 or "FAIL" in (res_sel.stdout or "").upper():
             if created_new:
                 subprocess.run([wpa_cli_bin, "-i", self.interface, "remove_network", str(net_id)], capture_output=True, timeout=5)
-            return False, "Error al enlazar", {
+            return False, "Link error", {
                 "ssid": ssid,
                 "error_code": WiFiErrorCode.UNKNOWN.value,
-                "reason": "wpa_cli fallo",
+                "reason": "wpa_cli failed",
             }
 
         deadline = time.monotonic() + max(5, min(timeout, 20))
@@ -1188,12 +1188,12 @@ class WiFiManager:
                 ip_addr = self._wait_for_ip(max_wait=4.0)
                 subprocess.run([wpa_cli_bin, "-i", self.interface, "save_config"], capture_output=True, timeout=5)
                 if not ip_addr:
-                    return False, "Sin IP por DHCP", {
+                    return False, "No DHCP IP", {
                         "ssid": ssid,
                         "error_code": WiFiErrorCode.DHCP_FAILED.value,
-                        "reason": "Revise el router",
+                        "reason": "Check the router",
                     }
-                return True, sanitize_oled_text(f"Conectado a {ssid}"), {
+                return True, sanitize_oled_text(f"Connected to {ssid}"), {
                     "ssid": ssid,
                     "ip_address": ip_addr,
                     "interface": self.interface,
@@ -1203,10 +1203,10 @@ class WiFiManager:
             elif saw_handshake and state in ("DISCONNECTED", "SCANNING"):
                 if created_new:
                     subprocess.run([wpa_cli_bin, "-i", self.interface, "remove_network", str(net_id)], capture_output=True, timeout=5)
-                return False, "Clave incorrecta", {
+                return False, "Wrong password", {
                     "ssid": ssid,
                     "error_code": WiFiErrorCode.AUTH_FAILED.value,
-                    "reason": "Fallo handshake WPA",
+                    "reason": "WPA handshake fail",
                     "needs_password": True,
                 }
 
@@ -1216,22 +1216,22 @@ class WiFiManager:
             subprocess.run([wpa_cli_bin, "-i", self.interface, "remove_network", str(net_id)], capture_output=True, timeout=5)
 
         if saw_handshake:
-            return False, "Clave incorrecta", {
+            return False, "Wrong password", {
                 "ssid": ssid,
                 "error_code": WiFiErrorCode.AUTH_FAILED.value,
-                "reason": "Fallo autenticacion",
+                "reason": "Auth failed",
                 "needs_password": True,
             }
         if not saw_assoc and last_state in ("SCANNING", "DISCONNECTED", "INACTIVE", ""):
-            return False, "Red no encontrada", {
+            return False, "Network not found", {
                 "ssid": ssid,
                 "error_code": WiFiErrorCode.NO_NETWORK_FOUND.value,
-                "reason": "Fuera de alcance",
+                "reason": "Out of range",
             }
-        return False, "Tiempo agotado", {
+        return False, "Timed out", {
             "ssid": ssid,
             "error_code": WiFiErrorCode.TIMEOUT.value,
-            "reason": "AP no respondio",
+            "reason": "AP did not respond",
         }
 
     def _get_wpa_status(self, wpa_cli_bin: str) -> Dict[str, str]:
@@ -1284,27 +1284,27 @@ class WiFiManager:
         lower_clean = re.sub(r"with ssid '[^']*'", "with ssid", lower)
 
         if "802.1x" in lower_clean or "enterprise" in lower_clean or re.search(r"\beap\b", lower_clean):
-            return WiFiErrorCode.ENTERPRISE_UNSUPPORTED, "Requiere 802.1X", "No soportado aqui"
+            return WiFiErrorCode.ENTERPRISE_UNSUPPORTED, "Requires 802.1X", "Not supported here"
 
         if any(k in lower_clean for k in ("wi-fi is disabled", "wifi is disabled", "radio", "rfkill", "sw disabled", "hw disabled", "desactivad", "apagad")):
-            return WiFiErrorCode.WIFI_DISABLED, "Wi-Fi desactivado", "Active el radio"
+            return WiFiErrorCode.WIFI_DISABLED, "Wi-Fi disabled", "Enable Wi-Fi radio"
 
         if any(k in lower_clean for k in ("not managed", "unmanaged", "no device found", "interface does not exist", "unavailable", "device not found", "no esta listo")):
-            return WiFiErrorCode.INTERFACE_UNAVAILABLE, "Interfaz no lista", f"Revise {shorten_oled_label(self.interface, 12)}"
+            return WiFiErrorCode.INTERFACE_UNAVAILABLE, "Interface not ready", f"Check {shorten_oled_label(self.interface, 12)}"
 
         if any(k in lower_clean for k in ("no network", "could not be found", "not found", "no match", "no se encontro")):
-            return WiFiErrorCode.NO_NETWORK_FOUND, "Red no encontrada", "Fuera de alcance"
+            return WiFiErrorCode.NO_NETWORK_FOUND, "Network not found", "Out of range"
 
         if any(k in lower_clean for k in ("ip configuration", "dhcp", "ip-config")):
-            return WiFiErrorCode.DHCP_FAILED, "Sin IP por DHCP", "Revise el router"
+            return WiFiErrorCode.DHCP_FAILED, "No DHCP IP", "Check the router"
 
         if any(k in lower_clean for k in ("timeout", "timed out", "tiempo", "agotado")):
-            return WiFiErrorCode.TIMEOUT, "Tiempo agotado", "AP no respondio"
+            return WiFiErrorCode.TIMEOUT, "Timed out", "AP did not respond"
 
         if any(k in lower_clean for k in ("secrets were required", "no agents were available", "secretos", "secrets")):
             if not had_password:
-                return WiFiErrorCode.SECRETS_REQUIRED, "Clave requerida", "Ingrese nueva clave"
-            return WiFiErrorCode.PROFILE_CONFLICT, "Error de perfil", "Reintente conectar"
+                return WiFiErrorCode.SECRETS_REQUIRED, "Password required", "Enter new password"
+            return WiFiErrorCode.PROFILE_CONFLICT, "Profile error", "Retry connection"
 
         if any(
             k in lower_clean
@@ -1323,10 +1323,10 @@ class WiFiManager:
                 "failed to activate",
             )
         ):
-            return WiFiErrorCode.AUTH_FAILED, "Clave incorrecta", "Verifique la clave"
+            return WiFiErrorCode.AUTH_FAILED, "Wrong password", "Check password"
 
-        short_raw = shorten_oled_label(err_msg, 19) or "Fallo de enlace"
-        return WiFiErrorCode.UNKNOWN, "Error de conexion", short_raw
+        short_raw = shorten_oled_label(err_msg, 19) or "Link failed"
+        return WiFiErrorCode.UNKNOWN, "Connection error", short_raw
 
     def _sanitize_error(self, err_msg: str) -> str:
         """Converts long network errors to clear concise ASCII strings for OLED display."""

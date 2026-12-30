@@ -1,10 +1,10 @@
 """
-REI - Perfil de Diagnóstico HPE Comware / FlexNetwork (plugins/switches/hpe_comware.py)
+REI - HPE Comware / FlexNetwork Diagnostic Profile (plugins/switches/hpe_comware.py)
 
-Soporte multi-categoría de solo lectura para switches HPE FlexNetwork / H3C /
-OfficeConnect basados en Comware v5 y v7 (series 1950, 5130, 5510, 5700, 5900).
-Usa sintaxis CLI `display ...` y desactivación de paginación `screen-length disable`
-(con fallback `screen-length 0 temporary` para Comware v5).
+Read-only multi-category support for HPE FlexNetwork / H3C / OfficeConnect
+switches based on Comware v5 and v7 (1950, 5130, 5510, 5700, 5900 series).
+Uses `display ...` CLI syntax and `screen-length disable` pagination disable
+(with `screen-length 0 temporary` fallback for Comware v5).
 """
 
 from collections import defaultdict
@@ -34,7 +34,7 @@ _COMWARE_CLI_ERROR_TOKENS: Final[Tuple[str, ...]] = (
     "% too many parameters",
     "unrecognized command found",
     "error: ",
-    "[error ejecutando",
+    "[error executing",
 )
 
 _COMWARE_IFACE_RE = re.compile(
@@ -70,23 +70,23 @@ _COMWARE_ARP_RE = re.compile(
 )
 
 _COMWARE_IDENTITY_COMMANDS: Tuple[SwitchCommand, ...] = (
-    SwitchCommand("version", "display version", "Leyendo version Comware...", timeout_seconds=18.0),
+    SwitchCommand("version", "display version", "Reading Comware ver...", timeout_seconds=18.0),
 )
 
 _COMWARE_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
     SwitchCategory.GENERAL.value: (
-        SwitchCommand("env", "display device", "Revisando chasis/modulos...", timeout_seconds=15.0, optional=True),
-        SwitchCommand("cpu", "display cpu-usage summary", "Consultando CPU...", timeout_seconds=15.0, optional=True, fallback_commands=("display cpu-usage",)),
-        SwitchCommand("memory", "display memory", "Consultando RAM...", timeout_seconds=15.0, optional=True),
-        SwitchCommand("poe", "display poe powersupply", "Revisando PoE...", timeout_seconds=18.0, optional=True),
-        SwitchCommand("interfaces_status", "display interface brief", "Leyendo interfaces...", timeout_seconds=22.0),
-        SwitchCommand("ip_int_brief", "display ip interface brief", "Revisando IP gestion...", timeout_seconds=15.0, optional=True),
-        SwitchCommand("vlans", "display vlan brief", "Leyendo VLANs...", timeout_seconds=18.0, fallback_commands=("display vlan",)),
-        SwitchCommand("stp", "display stp brief", "Revisando STP...", timeout_seconds=18.0, optional=True, max_lines=160),
+        SwitchCommand("env", "display device", "Checking chassis...", timeout_seconds=15.0, optional=True),
+        SwitchCommand("cpu", "display cpu-usage summary", "Checking CPU...", timeout_seconds=15.0, optional=True, fallback_commands=("display cpu-usage",)),
+        SwitchCommand("memory", "display memory", "Checking RAM...", timeout_seconds=15.0, optional=True),
+        SwitchCommand("poe", "display poe powersupply", "Checking PoE...", timeout_seconds=18.0, optional=True),
+        SwitchCommand("interfaces_status", "display interface brief", "Reading interfaces...", timeout_seconds=22.0),
+        SwitchCommand("ip_int_brief", "display ip interface brief", "Checking mgmt IP...", timeout_seconds=15.0, optional=True),
+        SwitchCommand("vlans", "display vlan brief", "Reading VLANs...", timeout_seconds=18.0, fallback_commands=("display vlan",)),
+        SwitchCommand("stp", "display stp brief", "Checking STP...", timeout_seconds=18.0, optional=True, max_lines=160),
         SwitchCommand(
             "lldp",
             "display lldp neighbor-information list",
-            "Buscando vecinos LLDP...",
+            "Finding LLDP peers...",
             timeout_seconds=15.0,
             optional=True,
             fallback_commands=("display lldp neighbor-information",),
@@ -94,7 +94,7 @@ _COMWARE_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         SwitchCommand(
             "logging",
             "display logbuffer reverse",
-            "Revisando logbuffer...",
+            "Checking logbuffer...",
             timeout_seconds=20.0,
             fallback_commands=("display logbuffer",),
             optional=True,
@@ -102,44 +102,44 @@ _COMWARE_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         ),
     ),
     SwitchCategory.VLANS_TRUNKS.value: (
-        SwitchCommand("vlans", "display vlan brief", "Leyendo tabla VLAN...", timeout_seconds=18.0, fallback_commands=("display vlan",)),
-        SwitchCommand("trunks", "display port trunk", "Auditando puertos trunk...", timeout_seconds=18.0, optional=True),
-        SwitchCommand("interfaces_status", "display interface brief", "Revisando puertos...", timeout_seconds=22.0),
+        SwitchCommand("vlans", "display vlan brief", "Reading VLAN table...", timeout_seconds=18.0, fallback_commands=("display vlan",)),
+        SwitchCommand("trunks", "display port trunk", "Auditing trunk ports...", timeout_seconds=18.0, optional=True),
+        SwitchCommand("interfaces_status", "display interface brief", "Checking ports...", timeout_seconds=22.0),
     ),
     SwitchCategory.MAC_TABLE.value: (
-        SwitchCommand("mac_count", "display mac-address count", "Contando tabla MAC...", timeout_seconds=15.0, optional=True),
-        SwitchCommand("mac_dynamic", "display mac-address", "Leyendo tabla MAC...", timeout_seconds=25.0, max_lines=350, max_output_bytes=36864),
-        SwitchCommand("port_security", "display port-security", "Auditando Port-Security...", timeout_seconds=15.0, optional=True),
+        SwitchCommand("mac_count", "display mac-address count", "Counting MAC table...", timeout_seconds=15.0, optional=True),
+        SwitchCommand("mac_dynamic", "display mac-address", "Reading MAC table...", timeout_seconds=25.0, max_lines=350, max_output_bytes=36864),
+        SwitchCommand("port_security", "display port-security", "Auditing Port-Security...", timeout_seconds=15.0, optional=True),
     ),
     SwitchCategory.STP.value: (
-        SwitchCommand("stp", "display stp brief", "Leyendo puertos STP...", timeout_seconds=18.0, max_lines=160),
-        SwitchCommand("stp_root", "display stp root", "Identificando Root Bridge...", timeout_seconds=15.0, optional=True),
-        SwitchCommand("stp_inconsistent", "display stp abnormal-port", "Buscando puertos anormales...", timeout_seconds=15.0, optional=True),
-        SwitchCommand("loopback_detection", "display loopback-detection", "Revisando Loopback Det...", timeout_seconds=15.0, optional=True),
+        SwitchCommand("stp", "display stp brief", "Reading STP ports...", timeout_seconds=18.0, max_lines=160),
+        SwitchCommand("stp_root", "display stp root", "Finding Root Bridge...", timeout_seconds=15.0, optional=True),
+        SwitchCommand("stp_inconsistent", "display stp abnormal-port", "Finding abnormal ports...", timeout_seconds=15.0, optional=True),
+        SwitchCommand("loopback_detection", "display loopback-detection", "Checking Loopback Det...", timeout_seconds=15.0, optional=True),
     ),
     SwitchCategory.INTERFACES.value: (
-        SwitchCommand("interfaces_status", "display interface brief", "Leyendo estado puertos...", timeout_seconds=22.0),
-        SwitchCommand("interface_errors", "display counters inbound interface", "Analizando contadores...", timeout_seconds=20.0, optional=True, max_lines=200),
-        SwitchCommand("etherchannel", "display link-aggregation summary", "Auditando Link-Agg...", timeout_seconds=15.0, optional=True),
-        SwitchCommand("transceivers", "display transceiver diagnosis interface", "Midiendo optica SFP...", timeout_seconds=20.0, optional=True, max_lines=200),
-        SwitchCommand("lldp", "display lldp neighbor-information list", "Buscando vecinos LLDP...", timeout_seconds=15.0, optional=True),
+        SwitchCommand("interfaces_status", "display interface brief", "Reading port status...", timeout_seconds=22.0),
+        SwitchCommand("interface_errors", "display counters inbound interface", "Analyzing counters...", timeout_seconds=20.0, optional=True, max_lines=200),
+        SwitchCommand("etherchannel", "display link-aggregation summary", "Auditing Link-Agg...", timeout_seconds=15.0, optional=True),
+        SwitchCommand("transceivers", "display transceiver diagnosis interface", "Reading SFP optics...", timeout_seconds=20.0, optional=True, max_lines=200),
+        SwitchCommand("lldp", "display lldp neighbor-information list", "Finding LLDP peers...", timeout_seconds=15.0, optional=True),
     ),
     SwitchCategory.POE.value: (
-        SwitchCommand("poe", "display poe powersupply", "Consultando fuente PoE...", timeout_seconds=18.0, optional=True),
-        SwitchCommand("poe_ports", "display poe interface", "Leyendo puertos PoE...", timeout_seconds=20.0, optional=True, max_lines=200),
-        SwitchCommand("env", "display power", "Revisando fuentes PSU...", timeout_seconds=15.0, optional=True),
+        SwitchCommand("poe", "display poe powersupply", "Checking PoE supply...", timeout_seconds=18.0, optional=True),
+        SwitchCommand("poe_ports", "display poe interface", "Reading PoE ports...", timeout_seconds=20.0, optional=True, max_lines=200),
+        SwitchCommand("env", "display power", "Checking PSU units...", timeout_seconds=15.0, optional=True),
     ),
     SwitchCategory.DHCP_L3.value: (
-        SwitchCommand("ip_int_brief", "display ip interface brief", "Revisando interfaces L3...", timeout_seconds=15.0),
-        SwitchCommand("default_gw", "display ip routing-table", "Consultando tabla rutas...", timeout_seconds=18.0, optional=True, max_lines=120),
-        SwitchCommand("dhcp_snooping", "display dhcp snooping", "Auditando DHCP Snooping...", timeout_seconds=15.0, optional=True, fallback_commands=("display dhcp-snooping",)),
-        SwitchCommand("arp", "display arp", "Leyendo tabla ARP...", timeout_seconds=18.0, optional=True, max_lines=200),
+        SwitchCommand("ip_int_brief", "display ip interface brief", "Checking L3 interfaces...", timeout_seconds=15.0),
+        SwitchCommand("default_gw", "display ip routing-table", "Querying route table...", timeout_seconds=18.0, optional=True, max_lines=120),
+        SwitchCommand("dhcp_snooping", "display dhcp snooping", "Auditing DHCP Snoop...", timeout_seconds=15.0, optional=True, fallback_commands=("display dhcp-snooping",)),
+        SwitchCommand("arp", "display arp", "Reading ARP table...", timeout_seconds=18.0, optional=True, max_lines=200),
     ),
 }
 
 
 class HPEComwareProfile(ISwitchProfile):
-    """Perfil de solo lectura para switches HPE Comware / FlexNetwork / H3C."""
+    """Read-only profile for HPE Comware / FlexNetwork / H3C switches."""
 
     @property
     def vendor_id(self) -> str:
@@ -211,9 +211,9 @@ class HPEComwareProfile(ISwitchProfile):
                 if not self.is_cli_error(out):
                     return
             except (TimeoutError, OSError, RuntimeError, ValueError) as ex:
-                logger.debug(f"[hpe_comware] Error aplicando '{cmd}': {ex}")
+                logger.debug(f"[hpe_comware] Error applying '{cmd}': {ex}")
             except Exception as ex:
-                logger.debug(f"[hpe_comware] Error del driver en '{cmd}': {type(ex).__name__}: {ex}")
+                logger.debug(f"[hpe_comware] Driver error on '{cmd}': {type(ex).__name__}: {ex}")
 
     def get_mock_outputs(self, category: str = SwitchCategory.GENERAL.value) -> Dict[str, str]:
         norm = normalize_switch_category(category)
@@ -225,8 +225,8 @@ class HPEComwareProfile(ISwitchProfile):
         ifaces_txt = (
             "Interface            Link Speed   Duplex Type PVID Description\n"
             "GE1/0/1              UP   1G(a)   F(a)   A    10   USR-01\n"
-            "GE1/0/2              UP   100M(a) H(a)   A    10   IMP-02\n"
-            "GE1/0/3              DOWN auto    A      A    1    LIBRE\n"
+            "GE1/0/2              UP   100M(a) H(a)   A    10   PRT-02\n"
+            "GE1/0/3              DOWN auto    A      A    1    FREE\n"
             "XGE1/0/25            UP   10G     F      T    1    UPLINK-CORE\n"
         )
         vlans_txt = (
@@ -329,22 +329,22 @@ class HPEComwareProfile(ISwitchProfile):
 
         collector = FindingsCollector()
 
-        # CPU / Memoria
+        # CPU / Memory
         cpu_out = command_outputs.get("cpu", "")
         cpu_m = re.search(r"(\d+)%\s*\(5s\).*?(\d+)%\s*\(1m\).*?(\d+)%\s*\(5m\)", cpu_out, re.IGNORECASE)
         if cpu_m:
             c5m = int(cpu_m.group(3))
             audit["health"]["cpu"] = {"cpu_5s": int(cpu_m.group(1)), "cpu_1m": int(cpu_m.group(2)), "cpu_5m": c5m}
             if c5m >= 85:
-                collector.add("CRIT", "CPU", f"Carga critica de CPU ({c5m}%)", "Revisar con: display cpu-usage")
+                collector.add("CRIT", "CPU", f"Critical CPU load ({c5m}%)", "Check with: display cpu-usage")
         mem_s = regex_first_group(r"Used\s+Rate[ \t]*:[ \t]*(\d+(?:\.\d+)?)%", command_outputs.get("memory", ""), re.IGNORECASE)
         if mem_s:
             m_val = float(mem_s)
             audit["health"]["memory"] = {"usage_pct": m_val}
             if m_val >= 90.0:
-                collector.add("WARN", "Memoria", f"Uso elevado de memoria ({m_val}%)", "Revisar con: display memory")
+                collector.add("WARN", "Memory", f"High memory usage ({m_val}%)", "Check with: display memory")
 
-        # Interfaces Comware
+        # Comware Interfaces
         if_out = command_outputs.get("interfaces_status", "")
         if if_out:
             counts = {"total": 0, "connected": 0, "notconnect": 0, "disabled": 0, "err_disabled": 0, "other": 0}
@@ -368,9 +368,9 @@ class HPEComwareProfile(ISwitchProfile):
                 audit["interfaces"]["half_duplex_ports"] = hd_ports
                 if hd_ports:
                     hd_txt = ", ".join(p["port"] for p in hd_ports[:4])
-                    collector.add("WARN", "Duplex", f"Puertos activos en half-duplex: {hd_txt}", "Verificar duplex en ambos extremos")
+                    collector.add("WARN", "Duplex", f"Active ports in half-duplex: {hd_txt}", "Check duplex settings on both ends")
 
-        # VLANs + Trunks Comware
+        # Comware VLANs + Trunks
         vlan_out = command_outputs.get("vlans", "")
         if vlan_out:
             vlans_list = [
@@ -405,7 +405,7 @@ class HPEComwareProfile(ISwitchProfile):
                     "dynamic_trunks": [],
                 }
 
-        # MAC table Comware
+        # Comware MAC table
         mac_out = command_outputs.get("mac_dynamic", "")
         mac_cnt_out = command_outputs.get("mac_count", "")
         if mac_out or mac_cnt_out:
@@ -437,14 +437,14 @@ class HPEComwareProfile(ISwitchProfile):
             }
             if multi:
                 mp = ", ".join(f"{p['port']} ({p['count']} MACs)" for p in multi[:3])
-                collector.add("WARN", "Tabla MAC", f"Puerto(s) con multiples MACs: {mp}", "Revisar con: display mac-address interface")
+                collector.add("WARN", "MAC Table", f"Port(s) with multiple MACs: {mp}", "Check with: display mac-address interface")
 
-        # STP + Loopback Detection Comware
+        # Comware STP + Loopback Detection
         stp_out = command_outputs.get("stp", "")
         if stp_out:
             fwd = sum(1 for ln in stp_out.splitlines() if (m := _COMWARE_STP_BRIEF_RE.match(ln.strip())) and m.group(2).upper() == "FORWARDING")
             blk = sum(1 for ln in stp_out.splitlines() if (m := _COMWARE_STP_BRIEF_RE.match(ln.strip())) and m.group(2).upper() == "DISCARDING")
-            audit["switching"]["stp"] = {"mode": "MSTP/RSTP", "root_for": "N/D", "forwarding": fwd, "blocking": blk, "active": fwd + blk}
+            audit["switching"]["stp"] = {"mode": "MSTP/RSTP", "root_for": "N/A", "forwarding": fwd, "blocking": blk, "active": fwd + blk}
         abn_out = command_outputs.get("stp_inconsistent", "")
         if abn_out and re.search(r"GE\d|XGE\d|BAGG\d", abn_out, re.IGNORECASE):
             inc_ports = [
@@ -453,10 +453,10 @@ class HPEComwareProfile(ISwitchProfile):
             ]
             if inc_ports:
                 audit["switching"]["stp"]["inconsistent_ports"] = inc_ports
-                collector.add("CRIT", "Spanning Tree", f"{len(inc_ports)} puerto(s) STP anormal(es) en Comware", "Ejecutar: display stp abnormal-port")
+                collector.add("CRIT", "Spanning Tree", f"{len(inc_ports)} abnormal STP port(s) on Comware", "Run: display stp abnormal-port")
         loop_out = command_outputs.get("loopback_detection", "")
         if loop_out and re.search(r"loop\s+exists|loop\s+detected", loop_out, re.IGNORECASE):
-            collector.add("CRIT", "Loopback Detection", "Bucle L2 detectado en HPE Comware", "Ejecutar: display loopback-detection")
+            collector.add("CRIT", "Loopback Detection", "L2 loop detected on HPE Comware", "Run: display loopback-detection")
 
         # Link Aggregation (BAGG)
         lag_out = command_outputs.get("etherchannel", "")
@@ -480,9 +480,9 @@ class HPEComwareProfile(ISwitchProfile):
                     )
             audit["interfaces"]["lag"] = lags
             if any(ch["degraded"] for ch in lags):
-                collector.add("WARN", "Link-Aggregation", "Grupo(s) BAGG con miembros no seleccionados", "Ejecutar: display link-aggregation verbose")
+                collector.add("WARN", "Link-Aggregation", "BAGG group(s) with unselected members", "Run: display link-aggregation verbose")
 
-        # PoE Comware
+        # Comware PoE
         poe_out = command_outputs.get("poe", "")
         if poe_out and not self.is_cli_error(poe_out):
             max_s = regex_first_group(r"Max\s+Power[ \t]*:[ \t]*(\d+(?:\.\d+)?)", poe_out, re.IGNORECASE)
@@ -504,9 +504,9 @@ class HPEComwareProfile(ISwitchProfile):
                     "powered_ports": [],
                 }
                 if pct >= 85.0:
-                    collector.add("WARN", "PoE", f"Presupuesto PoE elevado ({pct}%)", "Ejecutar: display poe interface")
+                    collector.add("WARN", "PoE", f"High PoE budget usage ({pct}%)", "Run: display poe interface")
 
-        # LLDP Comware
+        # Comware LLDP
         lldp_out = command_outputs.get("lldp", "")
         if lldp_out:
             nbs = [
@@ -517,7 +517,7 @@ class HPEComwareProfile(ISwitchProfile):
             ]
             audit["switching"]["neighbors"] = nbs[:16]
 
-        # DHCP / L3 Comware
+        # Comware DHCP / L3
         snoop_out = command_outputs.get("dhcp_snooping", "")
         gw_out = command_outputs.get("default_gw", "")
         arp_out = command_outputs.get("arp", "")
@@ -536,7 +536,7 @@ class HPEComwareProfile(ISwitchProfile):
                 "dai": {},
             }
             if snoop_on and not trusted:
-                collector.add("CRIT", "DHCP Snooping", "DHCP Snooping activo sin puertos trusted en Comware", "Configurar 'dhcp snooping trust' en el puerto uplink")
+                collector.add("CRIT", "DHCP Snooping", "DHCP Snooping active with no trusted ports on Comware", "Configure 'dhcp snooping trust' on the uplink port")
 
         audit["findings"] = collector.to_list()
         status = collector.overall_status
@@ -547,23 +547,23 @@ class HPEComwareProfile(ISwitchProfile):
             f"Host: {hostname[:15]}",
             f"Mod:  {model[:15]}",
             f"Cat:  {norm_cat[:14]}",
-            f"Alertas: {len(collector)}",
+            f"Alerts: {len(collector)}",
         ]
         detail_pages = [
             {
-                "title": "CONSOLA SERIAL",
+                "title": "SERIAL CONSOLE",
                 "hero": {"tag": "SW", "value": hostname[:14]},
                 "rows": [
-                    {"label": "Marca", "value": "HPE COMWARE"},
-                    {"label": "Puerto", "value": f"{port_dev.replace('/dev/', '')} {baudrate}"},
-                    {"label": "Alert", "value": str(len(collector))},
+                    {"label": "Vendor", "value": "HPE COMWARE"},
+                    {"label": "Port", "value": f"{port_dev.replace('/dev/', '')} {baudrate}"},
+                    {"label": "Alerts", "value": str(len(collector))},
                 ],
             }
         ]
         summary = (
-            f"{hostname}: {len(collector)} alerta(s) Comware"
+            f"{hostname}: {len(collector)} Comware alert(s)"
             if len(collector) > 0
-            else f"{hostname}: Switch Comware nominal"
+            else f"{hostname}: Comware switch nominal"
         )
         return SwitchAuditOutcome(
             vendor_id=self.vendor_id,

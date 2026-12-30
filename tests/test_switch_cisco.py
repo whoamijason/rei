@@ -1,6 +1,7 @@
 """
-Pruebas unitarias para el contrato base multi-vendor, registro de perfiles de
-switches y parsers de Cisco IOS / IOS-XE, TP-Link JetStream y Genérico.
+Unit tests for the multi-vendor base contract, switch profile registry,
+and parsers for Cisco IOS / IOS-XE, TP-Link JetStream, and Generic profiles,
+plus endpoint category normalization regression guards.
 """
 
 import unittest
@@ -61,7 +62,7 @@ from plugins.switches.cisco_ios import (
 
 
 class _FakeNetmikoConn:
-    """Conexión Netmiko falsa para validar collect_audit, fallbacks y sanitización."""
+    """Fake Netmiko connection for testing collect_audit, fallbacks, and scrubbing."""
 
     def __init__(self, responses: Dict[str, str]):
         self._responses = responses
@@ -73,7 +74,7 @@ class _FakeNetmikoConn:
 
 
 class TestSwitchCategoriesAndRegistry(unittest.TestCase):
-    """Valida normalización de categorías y detección en el registro de perfiles."""
+    """Validates category normalization and profile registry detection."""
 
     def test_categories_default_and_menu_list(self) -> None:
         self.assertEqual(len(SWITCH_MENU_CATEGORIES), 7)
@@ -86,38 +87,95 @@ class TestSwitchCategoriesAndRegistry(unittest.TestCase):
         self.assertEqual(
             menu_labels,
             [
-                "PROBLEMAS GENERALES",
-                "VLANS Y TRUNKS",
-                "TABLA MAC / SEG.",
-                "BUCLES Y STP",
-                "PUERTOS Y ENLACES",
-                "POE Y ENERGIA",
-                "DHCP, ARP Y L3",
+                "GENERAL ISSUES",
+                "VLANS & TRUNKS",
+                "MAC TABLE / SEC.",
+                "LOOPS & STP",
+                "PORTS & LINKS",
+                "POE & POWER",
+                "DHCP, ARP & L3",
             ],
         )
 
+        # English labels, Option A/canonical tokens, and legacy Spanish aliases
         cases = [
+            ("GENERAL ISSUES", SwitchCategory.GENERAL.value),
             ("PROBLEMAS GENERALES", SwitchCategory.GENERAL.value),
+            ("vlans & trunks", SwitchCategory.VLANS_TRUNKS.value),
             ("vlans y trunks", SwitchCategory.VLANS_TRUNKS.value),
             ("trunk mismatch", SwitchCategory.VLANS_TRUNKS.value),
+            ("mac table", SwitchCategory.MAC_TABLE.value),
             ("tabla mac", SwitchCategory.MAC_TABLE.value),
             ("port-security", SwitchCategory.MAC_TABLE.value),
+            ("loops & stp", SwitchCategory.STP.value),
             ("bucles y stp", SwitchCategory.STP.value),
             ("spanning tree", SwitchCategory.STP.value),
+            ("ports & links", SwitchCategory.INTERFACES.value),
             ("puertos y enlaces", SwitchCategory.INTERFACES.value),
+            ("poe & power", SwitchCategory.POE.value),
             ("poe y energia", SwitchCategory.POE.value),
             ("dhcp snooping", SwitchCategory.DHCP_L3.value),
-            ("desconocida", SwitchCategory.GENERAL.value),
+            ("unknown", SwitchCategory.GENERAL.value),
             (SwitchCategory.STP, SwitchCategory.STP.value),
         ]
         for raw, expected in cases:
             with self.subTest(raw=raw):
                 self.assertEqual(normalize_switch_category(raw), expected)
 
-        self.assertEqual(get_switch_category_label("GENERAL"), "PROBLEMAS GENERALES")
-        self.assertEqual(get_switch_category_label("VLANS_TRUNKS"), "VLANS Y TRUNKS")
-        self.assertEqual(get_switch_category_label("MAC_TABLE"), "TABLA MAC / SEG.")
-        self.assertEqual(get_switch_category_label("STP"), "BUCLES Y STP")
+        # Round-trip guard: every SwitchCategory menu label normalizes back to itself
+        for cat in SwitchCategory:
+            label = get_switch_category_label(cat.value)
+            self.assertEqual(
+                normalize_switch_category(label),
+                cat.value,
+                f"Label {label!r} failed round-trip normalization for {cat.value}",
+            )
+
+        self.assertEqual(get_switch_category_label("GENERAL"), "GENERAL ISSUES")
+        self.assertEqual(get_switch_category_label("VLANS_TRUNKS"), "VLANS & TRUNKS")
+        self.assertEqual(get_switch_category_label("MAC_TABLE"), "MAC TABLE / SEC.")
+        self.assertEqual(get_switch_category_label("STP"), "LOOPS & STP")
+
+    def test_endpoint_category_normalization_roundtrip_and_legacy_aliases(self) -> None:
+        from plugins.endpoints.base import (
+            ENDPOINT_CATEGORY_SPECS,
+            EndpointCategory,
+            normalize_endpoint_category,
+        )
+
+        self.assertEqual(len(ENDPOINT_CATEGORY_SPECS), 9)
+        for spec in ENDPOINT_CATEGORY_SPECS:
+            key = spec.category.value
+            with self.subTest(category=key):
+                self.assertEqual(normalize_endpoint_category(key), key)
+                self.assertEqual(normalize_endpoint_category(spec.menu_title), key)
+                self.assertEqual(normalize_endpoint_category(spec.report_label), key)
+
+        legacy_and_english_aliases = [
+            ("COMPLETO", EndpointCategory.GENERAL.value),
+            ("ANALISIS GENERAL", EndpointCategory.GENERAL.value),
+            ("GENERAL ANALYSIS", EndpointCategory.GENERAL.value),
+            ("RED / CONEXION", EndpointCategory.RED.value),
+            ("NETWORK / CONN.", EndpointCategory.RED.value),
+            ("RENDIMIENTO", EndpointCategory.RENDIMIENTO.value),
+            ("PERFORMANCE", EndpointCategory.RENDIMIENTO.value),
+            ("ESTAB. / FALLOS", EndpointCategory.ESTABILIDAD.value),
+            ("STABILITY / CRASH", EndpointCategory.ESTABILIDAD.value),
+            ("HARDWARE / ENERG.", EndpointCategory.HARDWARE.value),
+            ("HARDWARE / POWER", EndpointCategory.HARDWARE.value),
+            ("DISCO / STORAGE", EndpointCategory.ALMACENAMIENTO.value),
+            ("DISK / STORAGE", EndpointCategory.ALMACENAMIENTO.value),
+            ("PERIFERICOS", EndpointCategory.PERIFERICOS.value),
+            ("PERIPHERALS", EndpointCategory.PERIFERICOS.value),
+            ("DOMINIO Y SESION", EndpointCategory.DOMINIO.value),
+            ("DOMAIN & SESSION", EndpointCategory.DOMINIO.value),
+            ("MALWARE / SEGUR.", EndpointCategory.MALWARE.value),
+            ("MALWARE / SEC.", EndpointCategory.MALWARE.value),
+            ("UNKNOWN_CATEGORY", EndpointCategory.GENERAL.value),
+        ]
+        for raw, expected in legacy_and_english_aliases:
+            with self.subTest(raw=raw):
+                self.assertEqual(normalize_endpoint_category(raw), expected)
 
     def test_registry_passive_and_probe_detection(self) -> None:
         p_cisco = DEFAULT_SWITCH_REGISTRY.detect_passive("Cisco Catalyst 2960-S", "SW#")
@@ -128,7 +186,7 @@ class TestSwitchCategoriesAndRegistry(unittest.TestCase):
         self.assertIsNotNone(p_tplink)
         self.assertEqual(p_tplink.vendor_id, "tplink_jetstream")
 
-        p_none = DEFAULT_SWITCH_REGISTRY.detect_passive("Banner Privado", "SW01#")
+        p_none = DEFAULT_SWITCH_REGISTRY.detect_passive("Private Banner", "SW01#")
         self.assertIsNone(p_none)
 
         p_probe = DEFAULT_SWITCH_REGISTRY.detect_from_probe(
@@ -140,24 +198,24 @@ class TestSwitchCategoriesAndRegistry(unittest.TestCase):
         self.assertEqual(p_fallback.vendor_id, "generic")
 
     def test_sanitize_credentials_scrubs_secrets(self) -> None:
-        raw = "Password: MiClaveSecreta123\nEnable: SuperEnable99\nOK"
-        cleaned = sanitize_credentials_from_text(raw, ("MiClaveSecreta123", "SuperEnable99"))
-        self.assertNotIn("MiClaveSecreta123", cleaned)
+        raw = "Password: MySecretPass123\nEnable: SuperEnable99\nOK"
+        cleaned = sanitize_credentials_from_text(raw, ("MySecretPass123", "SuperEnable99"))
+        self.assertNotIn("MySecretPass123", cleaned)
         self.assertNotIn("SuperEnable99", cleaned)
         self.assertIn("***", cleaned)
 
 
 class TestSwitchBaseContract(unittest.TestCase):
-    """Valida garantías de retrocompatibilidad del contrato base multi-vendor."""
+    """Validates backward-compatibility guarantees of the multi-vendor base contract."""
 
     def test_findings_collector_and_empty_audit_schema_v2(self) -> None:
         collector = FindingsCollector()
         self.assertEqual(collector.overall_status, "OK")
-        collector.add("INFO", "VTP", "Modo transparente")
+        collector.add("INFO", "VTP", "Transparent mode")
         self.assertEqual(collector.overall_status, "OK")
-        collector.add("WARN", "VLANs", "VLAN 30 suspendida", "state active")
+        collector.add("WARN", "VLANs", "VLAN 30 suspended", "state active")
         self.assertEqual(collector.overall_status, "WARN")
-        collector.add("CRIT", "STP", "Puerto inconsistente")
+        collector.add("CRIT", "STP", "Inconsistent port")
         self.assertEqual(collector.overall_status, "CRIT")
         self.assertEqual(len(collector), 3)
         self.assertEqual(collector.to_list()[1]["recommendation"], "state active")
@@ -179,7 +237,7 @@ class TestSwitchBaseContract(unittest.TestCase):
         self.assertIn("l3", audit)
 
     def test_truncate_command_output_bounds_lines_and_bytes(self) -> None:
-        text = "\n".join(f"linea-{i}" for i in range(50))
+        text = "\n".join(f"line-{i}" for i in range(50))
         out, trunc = truncate_command_output(text, max_lines=10, max_bytes=4096)
         self.assertTrue(trunc)
         self.assertEqual(len(out.splitlines()), 10)
@@ -194,7 +252,7 @@ class TestSwitchBaseContract(unittest.TestCase):
         big_mac_table = "\n".join(
             f"  10    001a.2b3c.{i:04x}    DYNAMIC     Gi1/0/6" for i in range(450)
         )
-        # Simular IOS 12.2 que rechaza 'show mac address-table' y exige guion
+        # Simulate IOS 12.2 that rejects 'show mac address-table' and requires a hyphen
         cmd_map = {
             "show mac address-table count": "% Invalid input detected at '^' marker.",
             "show mac-address-table count": mock_mac["mac_count"] + "\nSECRET_XYZ",
@@ -216,33 +274,33 @@ class TestSwitchBaseContract(unittest.TestCase):
             prefetched_outputs={"show version": mock_mac["version"]},
         )
 
-        # show version vino de prefetched -> no debe enviarse de nuevo por serial
+        # show version came from prefetched -> must not be sent again over serial
         self.assertNotIn("show version", conn.sent_commands)
         self.assertEqual(
             outcome.switch_audit["command_meta"]["version"]["status"],
             CommandExecStatus.PREFETCHED.value,
         )
-        # Fallback IOS 12.2 funcionó y sanitizó el secreto
+        # IOS 12.2 fallback worked and scrubbed the secret
         self.assertTrue(outcome.switch_audit["command_meta"]["mac_count"]["used_fallback"])
         self.assertEqual(
             outcome.switch_audit["command_meta"]["mac_count"]["command_used"],
             "show mac-address-table count",
         )
         self.assertNotIn("SECRET_XYZ", outcome.raw_commands["mac_count"])
-        # Tabla MAC grande truncada por max_lines=400
+        # Large MAC table truncated by max_lines=400
         self.assertTrue(outcome.switch_audit["command_meta"]["mac_dynamic"]["truncated"])
-        # Comando optional rechazado por CLI -> UNSUPPORTED sin error fatal
+        # Optional command rejected by CLI -> UNSUPPORTED without fatal error
         self.assertEqual(
             outcome.switch_audit["command_meta"]["port_security"]["status"],
             CommandExecStatus.UNSUPPORTED.value,
         )
-        # Puerto access Gi1/0/6 con >5 MACs detectado
+        # Access port Gi1/0/6 with >5 MACs detected
         multi = outcome.switch_audit["switching"]["mac_table"]["multi_mac_access_ports"]
         self.assertTrue(any(p["port"] == "Gi1/0/6" for p in multi))
 
 
 class TestCisco2960SParsers(unittest.TestCase):
-    """Valida todos los parsers de Cisco IOS con datos de un Catalyst 2960-S PoE 10G."""
+    """Validates all Cisco IOS parsers against Catalyst 2960-S PoE 10G mock data."""
 
     def setUp(self) -> None:
         self.outputs = get_mock_cisco_2960s_outputs()
@@ -314,11 +372,11 @@ class TestCisco2960SParsers(unittest.TestCase):
         lldp = parse_lldp_neighbors(
             "Device ID           Local Intf     Hold-time  Capability      Port ID\n"
             "CORE-3850           Te1/0/1        120        B,R             Te1/1/1\n"
-            "HPE-PISO2           Gi1/0/24       120        B               24\n"
+            "HPE-FLOOR2          Gi1/0/24       120        B               24\n"
         )
         self.assertEqual(len(lldp), 2)
         merged = merge_neighbors(cdp, lldp)
-        # CORE-3850 en Te1/0/1 deduplicado entre CDP y LLDP; HPE-PISO2 agregado
+        # CORE-3850 on Te1/0/1 deduplicated between CDP and LLDP; HPE-FLOOR2 added
         self.assertEqual(len(merged), 3)
 
         logs = parse_logging(self.outputs["logging"])
@@ -350,10 +408,10 @@ class TestCisco2960SParsers(unittest.TestCase):
             secrets_to_scrub=("SECRET_LEAK_123",),
         )
 
-        # Debe haber desactivado paginación y omitido show logging (requires_privileged=True)
+        # Must have disabled paging and skipped show logging (requires_privileged=True)
         self.assertIn("terminal length 0", conn.sent_commands)
         self.assertNotIn("show logging", conn.sent_commands)
-        self.assertEqual(outcome.overall_status, "CRIT")  # Gi1/0/3 está en err-disabled
+        self.assertEqual(outcome.overall_status, "CRIT")  # Gi1/0/3 is err-disabled
         self.assertIn("show logging", outcome.switch_audit["skipped_privileged"])
         self.assertGreaterEqual(len(outcome.detail_pages), 2)
 
@@ -371,7 +429,7 @@ class TestCisco2960SParsers(unittest.TestCase):
         self.assertEqual(vtp["mode"], "Transparent")
         self.assertEqual(vtp["domain"], "CORP-LAN")
 
-        # Dominio VTP vacío no debe absorber la siguiente línea ('VTP Pruning Mode')
+        # Empty VTP domain must not absorb the next line ('VTP Pruning Mode')
         vtp_empty = parse_vtp_status(
             "VTP Operating Mode                : Server\n"
             "VTP Domain Name                   : \n"
@@ -383,12 +441,12 @@ class TestCisco2960SParsers(unittest.TestCase):
         self.assertEqual(vtp_empty["revision"], 4)
 
         outcome = self.profile.parse_outputs(outputs, context={"category": "VLANS_TRUNKS"})
-        self.assertEqual(outcome.overall_status, "CRIT")  # Native VLAN mismatch en syslog
+        self.assertEqual(outcome.overall_status, "CRIT")  # Native VLAN mismatch in syslog
         sw_trunks = outcome.switch_audit["switching"]["trunks"]
-        self.assertEqual(len(sw_trunks["missing_on_trunks"]), 1)  # VLAN 20 falta en Te1/0/1
+        self.assertEqual(len(sw_trunks["missing_on_trunks"]), 1)  # VLAN 20 missing on Te1/0/1
         self.assertEqual(sw_trunks["missing_on_trunks"][0]["vlan_id"], "20")
         self.assertIn("Gi1/0/5", sw_trunks["vlan1_active_ports"])
-        self.assertEqual(outcome.detail_pages[1]["title"], "VLANS Y TRUNKS")
+        self.assertEqual(outcome.detail_pages[1]["title"], "VLANS & TRUNKS")
 
     def test_mac_table_parsers_and_outcome(self) -> None:
         outputs = get_mock_cisco_2960s_outputs("MAC_TABLE")
@@ -409,7 +467,7 @@ class TestCisco2960SParsers(unittest.TestCase):
 
         outcome = self.profile.parse_outputs(outputs, context={"category": "MAC_TABLE"})
         self.assertEqual(outcome.overall_status, "CRIT")  # MACFLAP + Port-Security violation
-        self.assertEqual(outcome.detail_pages[1]["title"], "TABLA MAC / SEG")
+        self.assertEqual(outcome.detail_pages[1]["title"], "MAC TABLE / SEC")
 
     def test_stp_parsers_and_outcome(self) -> None:
         outputs = get_mock_cisco_2960s_outputs("STP")
@@ -433,7 +491,7 @@ class TestCisco2960SParsers(unittest.TestCase):
 
         outcome = self.profile.parse_outputs(outputs, context={"category": "STP"})
         self.assertEqual(outcome.overall_status, "CRIT")  # bpduguard + inconsistent port
-        self.assertEqual(outcome.detail_pages[1]["title"], "BUCLES Y STP")
+        self.assertEqual(outcome.detail_pages[1]["title"], "LOOPS & STP")
 
     def test_interfaces_lacp_dom_and_speed_degradation(self) -> None:
         outputs = get_mock_cisco_2960s_outputs("INTERFACES")
@@ -456,7 +514,7 @@ class TestCisco2960SParsers(unittest.TestCase):
 
         outcome = self.profile.parse_outputs(outputs, context={"category": "INTERFACES"})
         self.assertEqual(outcome.overall_status, "CRIT")
-        self.assertEqual(outcome.detail_pages[1]["title"], "PUERTOS Y ENLACES")
+        self.assertEqual(outcome.detail_pages[1]["title"], "PORTS & LINKS")
         self.assertEqual(len(outcome.switch_audit["interfaces"]["speed_degraded_ports"]), 1)
 
     def test_poe_dedicated_police_and_non_poe_graceful(self) -> None:
@@ -469,9 +527,9 @@ class TestCisco2960SParsers(unittest.TestCase):
         outcome = self.profile.parse_outputs(outputs, context={"category": "POE"})
         self.assertEqual(outcome.overall_status, "CRIT")  # faulty + overdrawn
         self.assertIn("Gi1/0/4", outcome.switch_audit["poe"]["admin_off_ports"])
-        self.assertEqual(outcome.detail_pages[1]["title"], "POE Y ENERGIA")
+        self.assertEqual(outcome.detail_pages[1]["title"], "POE & POWER")
 
-        # Switch sin PoE no debe lanzar error ni marcar CRIT
+        # Switch without PoE must not raise an error or flag CRIT
         no_poe = self.profile.parse_outputs({"version": outputs["version"], "poe": ""}, context={"category": "POE"})
         self.assertEqual(no_poe.overall_status, "OK")
         self.assertFalse(no_poe.switch_audit["poe"]["supported"])
@@ -500,12 +558,12 @@ class TestCisco2960SParsers(unittest.TestCase):
         self.assertEqual(arp["incomplete_count"], 1)
 
         outcome = self.profile.parse_outputs(outputs, context={"category": "DHCP_L3"})
-        self.assertEqual(outcome.overall_status, "CRIT")  # DHCP Snooping activo sin puerto trusted
-        self.assertEqual(outcome.detail_pages[1]["title"], "DHCP, ARP Y L3")
+        self.assertEqual(outcome.overall_status, "CRIT")  # DHCP Snooping active without trusted port
+        self.assertEqual(outcome.detail_pages[1]["title"], "DHCP, ARP & L3")
 
 
 class TestMultiVendorProfilesPhase1(unittest.TestCase):
-    """Valida soporte multi-categoría, fallbacks y degradación en TP-Link y Genérico."""
+    """Validates multi-category support, fallbacks, and degradation for TP-Link and Generic profiles."""
 
     def test_tplink_session_prepare_loopback_and_partial_support(self) -> None:
         prof = TPLinkJetStreamProfile()
@@ -526,7 +584,7 @@ class TestMultiVendorProfilesPhase1(unittest.TestCase):
 
     def test_generic_profile_handles_display_syntax_fallback(self) -> None:
         prof = GenericSerialProfile()
-        # Simular un switch HPE Comware que rechaza 'show' y responde a 'display'
+        # Simulate an HPE Comware switch that rejects 'show' and responds to 'display'
         conn = _FakeNetmikoConn(
             {
                 "show version": "Unrecognized command found at '^' position.",
@@ -561,7 +619,7 @@ class TestMultiVendorProfilesPhase1(unittest.TestCase):
         self.assertAlmostEqual(tp_out.switch_audit["poe"]["usage_pct"], 92.0, places=1)
 
         gen = GenericSerialProfile()
-        # Simular HPE ArubaOS-Switch respondiendo a 'show power-over-ethernet brief'
+        # Simulate HPE ArubaOS-Switch responding to 'show power-over-ethernet brief'
         conn = _FakeNetmikoConn(
             {
                 "show version": "ArubaOS-Switch WC.16.10\n",

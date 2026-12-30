@@ -31,8 +31,8 @@ class DiagnosticStatus(Enum):
 @dataclass
 class DiagnosticMetric:
     """Individual diagnostic metric collected during audit."""
-    name: str                        # e.g., "Latencia Gateway", "Temp CPU", "Amenazas"
-    value: str                       # e.g., "12ms (OK)", "88°C (ALERTA)", "0 detectadas"
+    name: str                        # e.g., "Gateway Latency", "CPU Temp", "Threats"
+    value: str                       # e.g., "12ms (OK)", "88°C (WARN)", "0 detected"
     status: Severity = Severity.OK   # Individual metric severity
     details: Optional[str] = None    # Contextual explanation or remediation tip
 

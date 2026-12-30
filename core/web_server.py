@@ -40,9 +40,9 @@ class StoredReport:
     def __init__(self, report_id: str, data: Dict[str, Any]):
         self.report_id = report_id
         self.created_at = time.time()
-        self.os_type = str(data.get("os_type", "Desconocido")).upper()
+        self.os_type = str(data.get("os_type", "Unknown")).upper()
         self.category = str(data.get("category", "GENERAL")).upper()
-        self.hostname = data.get("hostname") or data.get("telemetry", {}).get("hostname", "Host Remoto")
+        self.hostname = data.get("hostname") or data.get("telemetry", {}).get("hostname", "Remote Host")
         self.telemetry = data.get("telemetry", {})
         self.metrics = data.get("metrics", [])
         self.hardware = data.get("hardware") or self.telemetry.get("hardware", {})
@@ -171,7 +171,7 @@ class REIWebServer:
             with self._lock:
                 report = self._reports.get(target_id or "")
             if not report:
-                raise HTTPException(status_code=404, detail="Informe no encontrado")
+                raise HTTPException(status_code=404, detail="Report not found")
             return report.to_dict()
 
         @self.app.get("/", response_class=HTMLResponse)
@@ -196,7 +196,7 @@ class REIWebServer:
             return self._render_mobile_html(report)
 
     def _render_mobile_html(self, report: StoredReport) -> str:
-        """Renderiza el informe HTML del portal de resultados de REI."""
+        """Render the HTML report for the REI results portal."""
         return render_report_html(report)
 
     def attach_ai_analysis(self, report_id: str, ai_data: Dict[str, Any], overall_status: str = "OK") -> None:

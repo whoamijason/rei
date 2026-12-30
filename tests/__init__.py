@@ -1,2 +1,2 @@
-"""Suite de pruebas automatizadas de REI."""
+"""REI automated test suite."""
 

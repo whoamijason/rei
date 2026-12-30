@@ -35,7 +35,7 @@ class WindowsPayloadGenerator:
 
     @classmethod
     def normalize_category(cls, category: str) -> str:
-        """Normaliza los nombres de categoría de diagnóstico al token canónico."""
+        """Normalize diagnostic category names to the canonical token."""
         return normalize_endpoint_category(category).value
 
     @classmethod
@@ -132,7 +132,7 @@ class WindowsPayloadGenerator:
                 $pct_free=if($_.Size -gt 0){[math]::Round(($_.FreeSpace/$_.Size)*100,1)}else{0};
                 @{drive=$_.DeviceID;fs=$_.FileSystem;size_gb=[math]::Round($_.Size/1GB,1);free_gb=[math]::Round($_.FreeSpace/1GB,1);free_pct=$pct_free}
             });
-            $disks_summary=($vols | ForEach-Object {"$($_.drive) Libre:$($_.free_gb)GB/$($_.size_gb)GB ($($_.free_pct)%)"}) -join '; ';
+            $disks_summary=($vols | ForEach-Object {"$($_.drive) Free:$($_.free_gb)GB/$($_.size_gb)GB ($($_.free_pct)%)"}) -join '; ';
             $battery=$null;
             $bat=Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue | Select-Object -First 1;
             if($bat){$battery=@{present=$true;charge_pct=$bat.EstimatedChargeRemaining;status=$bat.BatteryStatus}};
@@ -151,7 +151,7 @@ class WindowsPayloadGenerator:
         elif cat == "MALWARE":
             telemetry_ps = """
             $av_prod=Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction SilentlyContinue | Select-Object -First 1;
-            $av_name=if($av_prod){$av_prod.displayName}else{"Ninguno"};
+            $av_name=if($av_prod){$av_prod.displayName}else{"None"};
             $av_act=$false;
             if($av_prod){
                 try{
@@ -169,9 +169,9 @@ class WindowsPayloadGenerator:
                 $susp=$false;
                 $rsn="";
                 if($pp -match '(?i)\\\\AppData\\\\Local\\\\Temp' -or $pp -match '(?i)\\\\Users\\\\Public'){
-                    $susp=$true;$rsn="Ejecución desde carpeta temporal/pública";
+                    $susp=$true;$rsn="Execution from temp/public folder";
                 }elseif($pn -in @("svchost","lsass","explorer","services") -and ($pp -notmatch '(?i)^C:\\\\Windows\\\\System32' -and $pp -notmatch '(?i)^C:\\\\Windows\\\\explorer.exe')){
-                    $susp=$true;$rsn="Suplantación de proceso (Masquerading)";
+                    $susp=$true;$rsn="Process masquerading";
                 };
                 if($susp){
                     $pcpu=if($pr.CPU){[math]::Round($pr.CPU,1)}else{0};
@@ -185,7 +185,7 @@ class WindowsPayloadGenerator:
                     $props=Get-ItemProperty $rp -ErrorAction SilentlyContinue;
                     if($props){
                         $props.PSObject.Properties | Where-Object {$_.Name -notmatch '^PS' -and $_.Value} | ForEach-Object {
-                            $persist+=@{type="Registro Run";name=$_.Name;path=($_.Value).ToString();location=$rp};
+                            $persist+=@{type="Registry Run";name=$_.Name;path=($_.Value).ToString();location=$rp};
                         };
                     };
                 };
@@ -193,7 +193,7 @@ class WindowsPayloadGenerator:
             $su_dir=[Environment]::GetFolderPath('Startup');
             if(Test-Path $su_dir){
                 Get-ChildItem $su_dir -ErrorAction SilentlyContinue | ForEach-Object {
-                    $persist+=@{type="Carpeta Inicio";name=$_.Name;path=$_.FullName;location="Startup"};
+                    $persist+=@{type="Startup Folder";name=$_.Name;path=$_.FullName;location="Startup"};
                 };
             };
 
@@ -202,11 +202,11 @@ class WindowsPayloadGenerator:
             $c2_p=@(4444, 1337, 6667, 8888, 9001, 31337);
             foreach($c in $conns){
                 $is_c2=($c.RemotePort -in $c2_p);
-                $p_own=try{(Get-Process -Id $c.OwningProcess -ErrorAction SilentlyContinue).ProcessName}catch{"Desc"};
+                $p_own=try{(Get-Process -Id $c.OwningProcess -ErrorAction SilentlyContinue).ProcessName}catch{"Unknown"};
                 $susp_conns+=@{remote_ip=$c.RemoteAddress;remote_port=$c.RemotePort;local_port=$c.LocalPort;process=$p_own;suspicious=$is_c2};
             };
             $listen_p=@(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Select-Object -First 10 | ForEach-Object {
-                $p_own=try{(Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName}catch{"Desc"};
+                $p_own=try{(Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName}catch{"Unknown"};
                 @{port=$_.LocalPort;ip=$_.LocalAddress;process=$p_own}
             });
 
@@ -233,7 +233,7 @@ class WindowsPayloadGenerator:
             if($hosts_bad){$t_score += 25};
             if($temp_art.Count -gt 0){$t_score += 15};
             if($susp_conns | Where-Object {$_.suspicious}){$t_score += 35};
-            $t_lvl=if($t_score -ge 50){"CRITICO"}elseif($t_score -ge 20){"MEDIO"}else{"BAJO"};
+            $t_lvl=if($t_score -ge 50){"CRITICAL"}elseif($t_score -ge 20){"MEDIUM"}else{"LOW"};
 
             $malware_audit=@{
                 defenses=@{antivirus_name=$av_name;antivirus_active=$av_act;firewall_enabled=$fw_on};
@@ -249,7 +249,7 @@ class WindowsPayloadGenerator:
             $t=@{antivirus_enabled=$av_name;antivirus_active=$av_act;threat_level=$t_lvl;top_cpu_procs=$top_p;listening_ports=($listen_p | ForEach-Object {$_.port}) -join ', ';malware_audit=$malware_audit};
             """
         else:
-            # Categorías especializadas (RENDIMIENTO, ESTABILIDAD, ALMACENAMIENTO, PERIFERICOS, DOMINIO) y GENERAL
+            # Specialized categories (RENDIMIENTO, ESTABILIDAD, ALMACENAMIENTO, PERIFERICOS, DOMINIO) and GENERAL
             telemetry_ps = build_windows_probe_ps(cat_enum)
 
         script = (
@@ -282,14 +282,14 @@ class WindowsPayloadGenerator:
 
 class WindowsHIDPlugin(BaseEndpointHIDPlugin):
     """
-    Plugin desacoplado que inyecta comandos de diagnóstico Windows vía USB HID
-    y espera el reporte de telemetría estructurado sobre HTTP.
+    Decoupled plugin that injects Windows diagnostic commands over USB HID
+    and waits for the structured telemetry report over HTTP.
     """
 
     _os_key = "WINDOWS"
     _os_label = "Windows"
     _name_prefix = "WIN"
-    _network_hint = "Verifique cable y red RNDIS"
+    _network_hint = "Check cable and RNDIS net"
 
     @property
     def id(self) -> str:
@@ -357,10 +357,10 @@ class WindowsHIDPlugin(BaseEndpointHIDPlugin):
                 p_drives = [p_drives]
             smart_failed = any(d.get("smart_fail") is True for d in p_drives if isinstance(d, dict))
             if smart_failed:
-                metrics.append(DiagnosticMetric(name="Salud SMART", value="FALLO DETECTADO", status=Severity.CRITICAL))
+                metrics.append(DiagnosticMetric(name="SMART Health", value="FAULT DETECTED", status=Severity.CRITICAL))
                 overall_severity = Severity.CRITICAL
             elif p_drives:
-                metrics.append(DiagnosticMetric(name="Salud SMART", value="Correcto (OK)", status=Severity.OK))
+                metrics.append(DiagnosticMetric(name="SMART Health", value="Healthy (OK)", status=Severity.OK))
 
             vols = storage_info.get("volumes", [])
             if isinstance(vols, dict):
@@ -368,63 +368,63 @@ class WindowsHIDPlugin(BaseEndpointHIDPlugin):
             for v in vols:
                 if not isinstance(v, dict):
                     continue
-                drv = v.get("drive", "Disco")
+                drv = v.get("drive", "Disk")
                 f_gb = v.get("free_gb", 0)
                 f_pct = v.get("free_pct", 100)
                 d_sev = Severity.CRITICAL if f_pct < 5 else (Severity.WARNING if f_pct < 10 else Severity.OK)
                 if d_sev != Severity.OK and overall_severity != Severity.CRITICAL:
                     overall_severity = d_sev
-                metrics.append(DiagnosticMetric(name=f"Disco {drv}", value=f"{f_gb}GB lib ({f_pct}%)", status=d_sev))
+                metrics.append(DiagnosticMetric(name=f"Disk {drv}", value=f"{f_gb}GB free ({f_pct}%)", status=d_sev))
 
             bat_info = hw_audit.get("battery")
             if bat_info and isinstance(bat_info, dict) and bat_info.get("present"):
                 ch_pct = bat_info.get("charge_pct", 0)
-                metrics.append(DiagnosticMetric(name="Batería", value=f"{ch_pct}%", status=Severity.OK))
+                metrics.append(DiagnosticMetric(name="Battery", value=f"{ch_pct}%", status=Severity.OK))
 
             details = [
                 f"Host: {getattr(report, 'hostname', 'Windows')[:14]}",
                 f"CPU: {c_load}%{c_core_str}"[:14],
                 f"RAM: {m_used}/{m_tot}GB ({m_pct}%)"[:14],
-                f"SMR: {'ALERTA' if smart_failed else 'OK'} DSK:{len(vols)}"[:14],
+                f"SMR: {'ALERT' if smart_failed else 'OK'} DSK:{len(vols)}"[:14],
             ]
         # Dedicated Malware category processing
         elif category == EndpointCategory.MALWARE and malware_audit:
             def_info = malware_audit.get("defenses", {})
-            av_name = def_info.get("antivirus_name") or t_data.get("antivirus_enabled") or "Ninguno"
-            av_act = def_info.get("antivirus_active") if "antivirus_active" in def_info else (av_name != "Ninguno")
+            av_name = def_info.get("antivirus_name") or t_data.get("antivirus_enabled") or "None"
+            av_act = def_info.get("antivirus_active") if "antivirus_active" in def_info else (av_name not in ("None", "Ninguno"))
             av_sev = Severity.OK if av_act else Severity.CRITICAL
             if av_sev == Severity.CRITICAL:
                 overall_severity = Severity.CRITICAL
             metrics.append(DiagnosticMetric(name="Antivirus", value=f"{str(av_name)[:12]} ({'OK' if av_act else 'OFF'})", status=av_sev))
 
-            th_lvl = malware_audit.get("threat_level", "BAJO")
+            th_lvl = str(malware_audit.get("threat_level", "LOW")).upper()
             th_score = malware_audit.get("threat_score", 0)
-            th_sev = Severity.CRITICAL if th_lvl == "CRITICO" else (Severity.WARNING if th_lvl == "MEDIO" else Severity.OK)
+            th_sev = Severity.CRITICAL if th_lvl in ("CRITICAL", "CRITICO") else (Severity.WARNING if th_lvl in ("MEDIUM", "MEDIO") else Severity.OK)
             if th_sev != Severity.OK and overall_severity != Severity.CRITICAL:
                 overall_severity = th_sev
-            metrics.append(DiagnosticMetric(name="Nivel Amenaza", value=f"{th_lvl} ({th_score}pts)", status=th_sev))
+            metrics.append(DiagnosticMetric(name="Threat Level", value=f"{th_lvl} ({th_score}pts)", status=th_sev))
 
             susp_p = malware_audit.get("suspicious_processes", [])
             p_sev = Severity.CRITICAL if len(susp_p) > 0 else Severity.OK
             if p_sev != Severity.OK and overall_severity != Severity.CRITICAL:
                 overall_severity = p_sev
-            metrics.append(DiagnosticMetric(name="Proc Sospechosos", value=str(len(susp_p)), status=p_sev))
+            metrics.append(DiagnosticMetric(name="Susp. Processes", value=str(len(susp_p)), status=p_sev))
 
             persist = malware_audit.get("persistence", [])
-            metrics.append(DiagnosticMetric(name="Persistencias", value=str(len(persist)), status=Severity.INFO if len(persist) < 5 else Severity.WARNING))
+            metrics.append(DiagnosticMetric(name="Persistence", value=str(len(persist)), status=Severity.INFO if len(persist) < 5 else Severity.WARNING))
 
             net_c2 = malware_audit.get("network_c2", {})
             susp_conns = [c for c in net_c2.get("established_connections", []) if isinstance(c, dict) and c.get("suspicious")]
             c2_sev = Severity.CRITICAL if len(susp_conns) > 0 else Severity.OK
             if c2_sev != Severity.OK:
                 overall_severity = Severity.CRITICAL
-            metrics.append(DiagnosticMetric(name="Conexiones C2", value=str(len(susp_conns)), status=c2_sev))
+            metrics.append(DiagnosticMetric(name="C2 Connections", value=str(len(susp_conns)), status=c2_sev))
 
             details = [
                 f"Host: {getattr(report, 'hostname', 'Windows')[:14]}",
-                f"AV: {'OK' if av_act else 'DESACTIVADO'}"[:14],
+                f"AV: {'OK' if av_act else 'DISABLED'}"[:14],
                 f"P:{len(susp_p)} Pers:{len(persist)} C2:{len(susp_conns)}"[:14],
-                f"Riesgo: {th_lvl}"[:14],
+                f"Risk: {th_lvl}"[:14],
             ]
         else:
             # General / Network metrics
@@ -432,7 +432,7 @@ class WindowsHIDPlugin(BaseEndpointHIDPlugin):
             if cpu is not None:
                 c_val = f"{cpu}%"
                 c_sev = Severity.CRITICAL if float(cpu) > 90 else (Severity.WARNING if float(cpu) > 75 else Severity.OK)
-                metrics.append(DiagnosticMetric(name="Uso CPU", value=c_val, status=c_sev))
+                metrics.append(DiagnosticMetric(name="CPU Usage", value=c_val, status=c_sev))
                 if len(details) < 4:
                     details.append(f"CPU:  {c_val}")
 
@@ -440,7 +440,7 @@ class WindowsHIDPlugin(BaseEndpointHIDPlugin):
             if ram is not None:
                 r_val = f"{ram}%"
                 r_sev = Severity.CRITICAL if float(ram) > 90 else Severity.OK
-                metrics.append(DiagnosticMetric(name="Uso RAM", value=r_val, status=r_sev))
+                metrics.append(DiagnosticMetric(name="RAM Usage", value=r_val, status=r_sev))
 
             # Network OSI Metrics
             l3 = osi_data.get("l3_network", {}) if isinstance(osi_data, dict) else {}
@@ -450,7 +450,7 @@ class WindowsHIDPlugin(BaseEndpointHIDPlugin):
             ip_val = l3.get("ip") or t_data.get("ip")
             if ip_val:
                 ip_str = ip_val if isinstance(ip_val, str) else (ip_val[0] if isinstance(ip_val, list) and ip_val else "N/A")
-                metrics.append(DiagnosticMetric(name="IP Host", value=str(ip_str), status=Severity.INFO))
+                metrics.append(DiagnosticMetric(name="Host IP", value=str(ip_str), status=Severity.INFO))
                 if len(details) < 4:
                     details.append(f"IP:   {str(ip_str)[:14]}")
 
@@ -467,7 +467,7 @@ class WindowsHIDPlugin(BaseEndpointHIDPlugin):
             dns_ok = l7.get("dns_ok")
             if dns_ok is not None:
                 dns_status = Severity.OK if dns_ok else Severity.CRITICAL
-                metrics.append(DiagnosticMetric(name="DNS Status", value="Resuelto" if dns_ok else "Fallo", status=dns_status))
+                metrics.append(DiagnosticMetric(name="DNS Status", value="Resolved" if dns_ok else "Failed", status=dns_status))
 
             av = t_data.get("antivirus_enabled")
             if av:
@@ -478,11 +478,11 @@ class WindowsHIDPlugin(BaseEndpointHIDPlugin):
                 r_pct = safe_float(root_use)
                 d_sev = Severity.CRITICAL if r_pct >= 95 else (Severity.WARNING if r_pct >= 85 else Severity.OK)
                 overall_severity = promote_severity(overall_severity, d_sev)
-                metrics.append(DiagnosticMetric(name="Disco C:", value=f"{r_pct:.0f}% usado", status=d_sev))
+                metrics.append(DiagnosticMetric(name="Disk C:", value=f"{r_pct:.0f}% used", status=d_sev))
 
             crit_24h = t_data.get("critical_events_24h")
             if crit_24h is not None and int(safe_float(crit_24h)) > 0:
                 overall_severity = promote_severity(overall_severity, Severity.WARNING)
-                metrics.append(DiagnosticMetric(name="Eventos Crit 24h", value=str(int(safe_float(crit_24h))), status=Severity.WARNING))
+                metrics.append(DiagnosticMetric(name="Crit Events 24h", value=str(int(safe_float(crit_24h))), status=Severity.WARNING))
 
         return metrics, details[:4], overall_severity

@@ -1,10 +1,10 @@
 """
-REI - Sondas de Telemetría Windows (PowerShell 5.1/7) para Endpoints PC (plugins/endpoints/windows_probes.py)
+REI - Windows Telemetry Probes (PowerShell 5.1/7) for PC Endpoints (plugins/endpoints/windows_probes.py)
 
-Genera fragmentos PowerShell de solo lectura para las categorías especializadas
-(RENDIMIENTO, ESTABILIDAD, ALMACENAMIENTO, PERIFERICOS, DOMINIO y GENERAL) con
-degradación segura bajo usuario estándar, acotación de tiempos para discos HDD y
-reportes simulados realistas para modo REI_DRY_RUN=1.
+Generates read-only PowerShell snippets for specialized categories (RENDIMIENTO,
+ESTABILIDAD, ALMACENAMIENTO, PERIFERICOS, DOMINIO, and GENERAL) with safe
+degradation under standard user privileges, time-bounded scans for HDDs, and
+realistic simulated reports for REI_DRY_RUN=1 mode.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from typing import Any, Dict
 
 from plugins.endpoints.base import EndpointCategory
 
-# Detección común de elevación en PowerShell 5.1 y 7 (sin requerir privilegios).
+# Common elevation detection in PowerShell 5.1 and 7 (no privileges required).
 WINDOWS_PS_HELPERS: str = """
 $is_adm=$false;
 try{$wp=New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent());$is_adm=$wp.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)}catch{};
@@ -21,7 +21,7 @@ try{$wp=New-Object Security.Principal.WindowsPrincipal([Security.Principal.Windo
 
 
 def build_windows_probe_ps(category: EndpointCategory) -> str:
-    """Devuelve el fragmento PowerShell correspondiente a la categoría solicitada."""
+    """Return the PowerShell snippet for the requested category."""
     if category == EndpointCategory.RENDIMIENTO:
         return """
         $cs=Get-CimInstance Win32_ComputerSystem;
@@ -74,7 +74,7 @@ def build_windows_probe_ps(category: EndpointCategory) -> str:
             if(Test-Path $md_dir){
                 $dumps=@(Get-ChildItem -Path $md_dir -Filter *.dmp -ErrorAction Stop | Sort-Object LastWriteTime -Descending | Select-Object -First 5 | ForEach-Object {@{name=$_.Name;date=$_.LastWriteTime.ToString('yyyy-MM-dd HH:mm')}});
             }
-        }catch{$lim+='Minidump (requiere permisos)'};
+        }catch{$lim+='Minidump (requires permissions)'};
         $sys_ev=@();$bsod_cnt=$dumps.Count;$unexp_cnt=0;
         try{
             $ev_raw=@(Get-WinEvent -FilterHashtable @{LogName='System';Id=41,1001,6008;StartTime=$since} -MaxEvents 6 -ErrorAction SilentlyContinue);
@@ -84,7 +84,7 @@ def build_windows_probe_ps(category: EndpointCategory) -> str:
                 $msg=if($e.Message){($e.Message -replace '[\\r\\n]+',' ').Substring(0,[math]::Min(130,$e.Message.Length))}else{''};
                 $sys_ev+=@{id=$e.Id;source=$e.ProviderName;date=$e.TimeCreated.ToString('yyyy-MM-dd HH:mm');message=$msg};
             }
-        }catch{$lim+='Registro System (sin acceso)'};
+        }catch{$lim+='System log (no access)'};
         $app_cr=@();
         try{
             $ap_raw=@(Get-WinEvent -FilterHashtable @{LogName='Application';Id=1000,1002;StartTime=$since} -MaxEvents 5 -ErrorAction SilentlyContinue);
@@ -126,20 +126,20 @@ def build_windows_probe_ps(category: EndpointCategory) -> str:
         });
         $sw_scan=[System.Diagnostics.Stopwatch]::StartNew();
         $cand=@(
-            @{label='Descargas';path=(Join-Path $env:USERPROFILE 'Downloads')},
-            @{label='Escritorio';path=(Join-Path $env:USERPROFILE 'Desktop')},
-            @{label='Documentos';path=(Join-Path $env:USERPROFILE 'Documents')},
+            @{label='Downloads';path=(Join-Path $env:USERPROFILE 'Downloads')},
+            @{label='Desktop';path=(Join-Path $env:USERPROFILE 'Desktop')},
+            @{label='Documents';path=(Join-Path $env:USERPROFILE 'Documents')},
             @{label='Videos';path=(Join-Path $env:USERPROFILE 'Videos')},
-            @{label='Temp Usuario';path=$env:TEMP},
-            @{label='Cache Chrome';path=(Join-Path $env:LOCALAPPDATA 'Google\\Chrome\\User Data\\Default\\Cache')},
-            @{label='Cache Edge';path=(Join-Path $env:LOCALAPPDATA 'Microsoft\\Edge\\User Data\\Default\\Cache')},
+            @{label='User Temp';path=$env:TEMP},
+            @{label='Chrome Cache';path=(Join-Path $env:LOCALAPPDATA 'Google\\Chrome\\User Data\\Default\\Cache')},
+            @{label='Edge Cache';path=(Join-Path $env:LOCALAPPDATA 'Microsoft\\Edge\\User Data\\Default\\Cache')},
             @{label='Outlook OST';path=(Join-Path $env:LOCALAPPDATA 'Microsoft\\Outlook')},
             @{label='Windows Temp';path="$env:windir\\Temp"},
             @{label='WinUpdate DL';path="$env:windir\\SoftwareDistribution\\Download"}
         );
         $heavy=@();
         foreach($c in $cand){
-            if($sw_scan.Elapsed.TotalSeconds -gt 8){$lim+='Escaneo carpetas acotado por tiempo';break};
+            if($sw_scan.Elapsed.TotalSeconds -gt 8){$lim+='Folder scan time-limited';break};
             if($c.path -and (Test-Path $c.path)){
                 try{
                     $bytes=0;$fc=0;
@@ -171,8 +171,8 @@ def build_windows_probe_ps(category: EndpointCategory) -> str:
         try{
             if($is_adm -and (Get-Command Get-BitLockerVolume -ErrorAction SilentlyContinue)){
                 $bl=@(Get-BitLockerVolume -ErrorAction Stop | ForEach-Object {@{drive=$_.MountPoint;status=$_.ProtectionStatus.ToString();method=$_.EncryptionMethod.ToString()}})
-            }else{$lim+='BitLocker (requiere administrador)'}
-        }catch{$lim+='BitLocker (no disponible)'};
+            }else{$lim+='BitLocker (requires administrator)'}
+        }catch{$lim+='BitLocker (unavailable)'};
         $stor_audit=@{
             elevated=$is_adm;volumes=$vols;inodes=@();heavy_folders=$heavy;
             recycle_bin_mb=$rb_mb;deleted_open_files=@();bitlocker=$bl;
@@ -240,7 +240,7 @@ def build_windows_probe_ps(category: EndpointCategory) -> str:
             if($ds -match 'WorkplaceJoined\\s*:\\s*YES'){$wp_j=$true};
             if($ds -match 'AzureAdPrt\\s*:\\s*YES'){$prt_ok=$true};
         }catch{};
-        $ntp_sync=$false;$ntp_src='Desconocido';$ntp_off=0;$tz=(Get-TimeZone -ErrorAction SilentlyContinue).Id;
+        $ntp_sync=$false;$ntp_src='Unknown';$ntp_off=0;$tz=(Get-TimeZone -ErrorAction SilentlyContinue).Id;
         try{
             $w32=(w32tm /query /status 2>$null | Out-String);
             if($w32 -match '(?:Source|Origen)\\s*:\\s*(.+)'){
@@ -290,7 +290,7 @@ def build_windows_probe_ps(category: EndpointCategory) -> str:
         $t=@{domain_joined=$dom_j;ntp_synchronized=$ntp_sync;hardware=$hw;domain_audit=$dom_audit};
         """
 
-    # ANALISIS GENERAL (Triaje rápido consolidado)
+    # GENERAL ANALYSIS (Fast consolidated triage)
     return """
     $cs=Get-CimInstance Win32_ComputerSystem;
     $bios=Get-CimInstance Win32_BIOS;
@@ -337,7 +337,7 @@ def build_windows_probe_ps(category: EndpointCategory) -> str:
 
 
 def build_windows_dry_run_payload(category: EndpointCategory) -> Dict[str, Any]:
-    """Construye un reporte simulado realista para Windows según la categoría elegida."""
+    """Build a realistic simulated Windows report for the selected category."""
     hw = {
         "manufacturer": "Dell Inc.",
         "model": "OptiPlex 7090",
@@ -365,7 +365,7 @@ def build_windows_dry_run_payload(category: EndpointCategory) -> Dict[str, Any]:
             "ping_gateway": True,
             "ping_internet": True,
             "antivirus_enabled": "Microsoft Defender Antivirus",
-            "threat_level": "BAJO",
+            "threat_level": "LOW",
             "hardware": hw,
         },
     }
@@ -386,7 +386,7 @@ def build_windows_dry_run_payload(category: EndpointCategory) -> Dict[str, Any]:
             "swap_total_mb": 2432,
             "swap_used_mb": 180,
             "swap_percent": 7.4,
-            "power_plan": "Equilibrado",
+            "power_plan": "Balanced",
             "top_cpu_procs": [
                 {"pid": 5204, "name": "msedge", "cpu": 42.1, "ram_mb": 890.5},
                 {"pid": 3180, "name": "Teams", "cpu": 28.4, "ram_mb": 640.0},
@@ -435,15 +435,15 @@ def build_windows_dry_run_payload(category: EndpointCategory) -> Dict[str, Any]:
             ],
             "inodes": [],
             "heavy_folders": [
-                {"path": "C:\\Users\\Usuario\\Downloads", "label": "Descargas", "size_mb": 3450.2},
-                {"path": "C:\\Users\\Usuario\\AppData\\Local\\Temp", "label": "Temp Usuario", "size_mb": 820.5},
+                {"path": "C:\\Users\\User\\Downloads", "label": "Downloads", "size_mb": 3450.2},
+                {"path": "C:\\Users\\User\\AppData\\Local\\Temp", "label": "User Temp", "size_mb": 820.5},
             ],
             "recycle_bin_mb": 145.0,
             "deleted_open_files": [],
             "bitlocker": [],
             "disk_errors": [],
             "readonly_mounts": [],
-            "limited_checks": ["BitLocker (requiere administrador)"],
+            "limited_checks": ["BitLocker (requires administrator)"],
         }
         base["storage_audit"] = stor
         base["telemetry"]["storage_audit"] = stor
@@ -472,8 +472,8 @@ def build_windows_dry_run_payload(category: EndpointCategory) -> Dict[str, Any]:
         dom = {
             "elevated": False,
             "identity": {
-                "username": "CORP\\usuario",
-                "profile_path": "C:\\Users\\usuario",
+                "username": "CORP\\user",
+                "profile_path": "C:\\Users\\user",
                 "temp_profile": False,
                 "groups": ["BUILTIN\\Users", "CORP\\Domain Users"],
                 "is_admin": False,
@@ -487,7 +487,7 @@ def build_windows_dry_run_payload(category: EndpointCategory) -> Dict[str, Any]:
                 "directory_service": "ActiveDirectory",
                 "directory_service_ok": True,
                 "kerberos_valid": True,
-                "kerberos_principal": "CORP\\usuario",
+                "kerberos_principal": "CORP\\user",
             },
             "time_sync": {
                 "synchronized": True,
@@ -496,7 +496,7 @@ def build_windows_dry_run_payload(category: EndpointCategory) -> Dict[str, Any]:
                 "offset_seconds": 0.12,
             },
             "mapped_drives": [
-                {"name": "Z:", "target": "\\\\fileserver\\compartido", "accessible": True, "fs": "SMB"},
+                {"name": "Z:", "target": "\\\\fileserver\\shared", "accessible": True, "fs": "SMB"},
             ],
             "proxy": {"enabled": False, "server": "", "pac_url": ""},
             "vpn_connections": [],
@@ -544,11 +544,11 @@ def build_windows_dry_run_payload(category: EndpointCategory) -> Dict[str, Any]:
         mal = {
             "defenses": {"antivirus_name": "Microsoft Defender Antivirus", "antivirus_active": True, "firewall_enabled": True},
             "suspicious_processes": [],
-            "persistence": [{"type": "Registro Run", "name": "OneDrive", "path": "C:\\Users\\User\\AppData\\Local\\Microsoft\\OneDrive\\OneDrive.exe /background", "location": "HKCU"}],
+            "persistence": [{"type": "Registry Run", "name": "OneDrive", "path": "C:\\Users\\User\\AppData\\Local\\Microsoft\\OneDrive\\OneDrive.exe /background", "location": "HKCU"}],
             "network_c2": {"listening_ports": [{"port": 135, "ip": "0.0.0.0", "process": "svchost"}], "established_connections": [], "hosts_file_hijack": False},
             "recent_artifacts": [],
             "threat_score": 0,
-            "threat_level": "BAJO",
+            "threat_level": "LOW",
         }
         base["malware_audit"] = mal
         base["telemetry"]["malware_audit"] = mal

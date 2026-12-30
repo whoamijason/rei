@@ -1,6 +1,6 @@
 """
-Pruebas unitarias del sistema visual OLED unificado, iconos pixel-art,
-vistas consistentes, renderizado diferencial y formateo de errores de REI.
+Unit tests for REI's unified OLED visual system, pixel-art icons,
+consistent views, differential rendering, error formatting, and pixel-width guards.
 """
 
 import os
@@ -62,57 +62,57 @@ def _new_canvas():
 
 
 def _assert_clean_outer_margin(tc: unittest.TestCase, img: Image.Image, label: str) -> None:
-    """Verifica que ninguna vista dibuje píxeles fuera del marco perimetral (0 o 127 / 0 o 63)."""
+    """Verifies no view draws pixels outside the perimeter frame (x=0/127 or y=0/63)."""
     px = img.load()
     for x in range(OLED_WIDTH):
-        tc.assertEqual(px[x, 0], 0, f"{label}: píxel fuera de marco superior en x={x}")
-        tc.assertEqual(px[x, OLED_HEIGHT - 1], 0, f"{label}: píxel fuera de marco inferior en x={x}")
+        tc.assertEqual(px[x, 0], 0, f"{label}: pixel outside top margin at x={x}")
+        tc.assertEqual(px[x, OLED_HEIGHT - 1], 0, f"{label}: pixel outside bottom margin at x={x}")
     for y in range(OLED_HEIGHT):
-        tc.assertEqual(px[0, y], 0, f"{label}: píxel fuera de marco izquierdo en y={y}")
-        tc.assertEqual(px[OLED_WIDTH - 1, y], 0, f"{label}: píxel fuera de marco derecho en y={y}")
+        tc.assertEqual(px[0, y], 0, f"{label}: pixel outside left margin at y={y}")
+        tc.assertEqual(px[OLED_WIDTH - 1, y], 0, f"{label}: pixel outside right margin at y={y}")
 
 
 class TestIconLibrary(unittest.TestCase):
-    """Valida dimensiones, compilación y cobertura semántica de iconos 20x20."""
+    """Validates dimensions, compilation, and semantic coverage of 20x20 icons."""
 
     def test_all_sprites_have_exact_20x20_geometry(self) -> None:
         for name, grid in _ICON_SPRITES.items():
-            self.assertEqual(len(grid), ICON_SIZE, f"Icono {name} no tiene 20 filas")
+            self.assertEqual(len(grid), ICON_SIZE, f"Icon {name} does not have 20 rows")
             for idx, row in enumerate(grid):
-                self.assertEqual(len(row), ICON_SIZE, f"Icono {name} fila {idx} no tiene 20 columnas")
-                self.assertTrue(set(row).issubset({".", "#"}), f"Carácter inválido en {name} fila {idx}")
+                self.assertEqual(len(row), ICON_SIZE, f"Icon {name} row {idx} does not have 20 columns")
+                self.assertTrue(set(row).issubset({".", "#"}), f"Invalid character in {name} row {idx}")
             bmp = get_icon_bitmap(name)
             self.assertEqual(bmp.size, (ICON_SIZE, ICON_SIZE))
-            self.assertTrue(any(bmp.tobytes()), f"Icono {name} está completamente vacío")
+            self.assertTrue(any(bmp.tobytes()), f"Icon {name} is completely empty")
 
     def test_semantic_icons_are_distinct(self) -> None:
-        """Comprueba que conceptos distintos ya no colapsan a ondas Wi-Fi o al mismo sprite."""
+        """Checks that distinct concepts no longer collapse to Wi-Fi waves or the same sprite."""
         self.assertNotEqual(resolve_icon_name("SUCCESS"), resolve_icon_name("WIFI_OK"))
         self.assertNotEqual(resolve_icon_name("ERROR"), resolve_icon_name("WIFI_FAIL"))
-        self.assertNotEqual(resolve_icon_name("COMPLETO"), resolve_icon_name("WIFI_OK"))
-        self.assertNotEqual(resolve_icon_name("ESPAÑOL"), resolve_icon_name("INGLES"))
+        self.assertNotEqual(resolve_icon_name("GENERAL"), resolve_icon_name("WIFI_OK"))
+        self.assertNotEqual(resolve_icon_name("ES"), resolve_icon_name("US"))
         self.assertNotEqual(resolve_icon_name("TRASH"), resolve_icon_name("POWEROFF"))
         self.assertNotEqual(resolve_icon_name("SWITCH"), resolve_icon_name("NETWORK"))
         self.assertNotEqual(resolve_icon_name("LINUX"), resolve_icon_name("SSH"))
-        self.assertEqual(resolve_icon_name("NO_EXISTE_XYZ"), "DEFAULT")
+        self.assertEqual(resolve_icon_name("DOES_NOT_EXIST_XYZ"), "DEFAULT")
 
     def test_draw_icon_renders_pixels(self) -> None:
         for name in IconRenderer.list_icons():
             img, draw = _new_canvas()
             IconRenderer.draw_icon(draw, name, cx=64, cy=28)
-            self.assertTrue(any(img.tobytes()), f"Icono {name} no dibujó píxeles")
+            self.assertTrue(any(img.tobytes()), f"Icon {name} drew no pixels")
 
 
 class TestThemeTextLayout(unittest.TestCase):
-    """Valida ajuste y envoltura de texto exactos en píxeles con Pillow proporcional."""
+    """Validates exact pixel-width fitting and wrapping with proportional Pillow fonts."""
 
     def test_fit_text_px_never_exceeds_max_width(self) -> None:
         _, draw = _new_canvas()
         font = get_body_font()
         samples = [
             "WWWWWWWWWWWWWWWWWWWWWWWW",
-            "ACTUALIZAR SISTEMA OPERATIVO COMPLETO",
-            "MiRedCorporativa_5GHz_Invitados_Edificio_Norte",
+            "UPDATE ENTIRE OPERATING SYSTEM NOW",
+            "CorpNetwork_5GHz_Guests_North_Building",
             "A",
         ]
         for max_px in (40, 80, 114):
@@ -121,7 +121,7 @@ class TestThemeTextLayout(unittest.TestCase):
                 self.assertLessEqual(
                     measure_text_px(draw, fitted, font),
                     max_px,
-                    f"Texto '{fitted}' excedió {max_px}px",
+                    f"Text '{fitted}' exceeded {max_px}px",
                 )
 
     def test_wrap_text_px_respects_pixel_budget(self) -> None:
@@ -130,62 +130,62 @@ class TestThemeTextLayout(unittest.TestCase):
         wrapped = wrap_text_px(
             draw,
             [
-                "No se pudo conectar al servidor de repositorios APT por falta de red.",
-                "SUPERTOKENMUYLARGOSINESPACIOS1234567890ABCDEFGHIJ",
+                "Could not connect to the APT repository server due to missing network connectivity.",
+                "SUPERLONGTOKENWITHOUTSPACES1234567890ABCDEFGHIJ",
             ],
             font,
             max_px=112,
         )
         self.assertGreaterEqual(len(wrapped), 4)
         for line in wrapped:
-            self.assertLessEqual(measure_text_px(draw, line, font), 112, f"Línea excede 112px: {line}")
+            self.assertLessEqual(measure_text_px(draw, line, font), 112, f"Line exceeds 112px: {line}")
 
 
 class TestErrorFormatter(unittest.TestCase):
-    """Valida traducción limpia de errores técnicos a avisos legibles en español."""
+    """Validates clean translation of technical errors into readable English OLED notices."""
 
     def test_known_error_categories(self) -> None:
         net_err = format_oled_error(OSError("[Errno 101] Network is unreachable"))
-        self.assertEqual(net_err.title, "SIN CONEXION")
+        self.assertEqual(net_err.title, "NO CONNECTION")
         self.assertEqual(net_err.level, NoticeLevel.ERROR)
 
         perm_err = format_oled_error(PermissionError("[Errno 13] Permission denied: '/dev/hidg0'"))
-        self.assertEqual(perm_err.title, "SIN PERMISOS")
+        self.assertEqual(perm_err.title, "NO PERMISSION")
 
-        hid_err = format_oled_error("Dispositivo /dev/hidg0 no disponible")
-        self.assertEqual(hid_err.title, "USB NO LISTO")
+        hid_err = format_oled_error("Device /dev/hidg0 not available")
+        self.assertEqual(hid_err.title, "USB NOT READY")
         self.assertEqual(hid_err.level, NoticeLevel.WARNING)
 
         timeout_err = format_oled_error("Operation timed out waiting for host", context="HID")
-        self.assertEqual(timeout_err.title, "TIMEOUT USB")
+        self.assertEqual(timeout_err.title, "USB TIMEOUT")
 
         apt_err = format_oled_error("E: Could not get lock /var/lib/dpkg/lock-frontend")
-        self.assertEqual(apt_err.title, "APT OCUPADO")
+        self.assertEqual(apt_err.title, "APT BUSY")
 
     def test_severity_mapping(self) -> None:
         self.assertEqual(severity_to_notice_level(Severity.OK), NoticeLevel.OK)
         self.assertEqual(severity_to_notice_level(Severity.WARNING), NoticeLevel.WARNING)
         self.assertEqual(severity_to_notice_level(Severity.CRITICAL), NoticeLevel.ERROR)
         self.assertEqual(severity_to_notice_level(DiagnosticStatus.FAILED), NoticeLevel.ERROR)
-        self.assertEqual(severity_to_notice_level("AVISO"), NoticeLevel.WARNING)
+        self.assertEqual(severity_to_notice_level("WARN"), NoticeLevel.WARNING)
 
 
 class TestUnifiedViews(unittest.TestCase):
-    """Valida consistencia de renderizado, bordes y lógica de teclas en todas las vistas."""
+    """Validates rendering consistency, margins, and key logic across all views."""
 
     def test_hero_card_deck_navigation_and_bounds(self) -> None:
-        deck = HeroCardDeckView("UTILIDADES")
-        deck.add_card(HeroCard("CONEXION DE RED", "NETWORK"))
-        deck.add_card(HeroCard("ESTADO BATERIA", "BATTERY"))
-        deck.add_card(HeroCard("ACTUALIZACIONES DEL SISTEMA MUY LARGO", "UPDATE"))
+        deck = HeroCardDeckView("UTILITIES")
+        deck.add_card(HeroCard("NETWORK LINK", "NETWORK"))
+        deck.add_card(HeroCard("BATTERY STATUS", "BATTERY"))
+        deck.add_card(HeroCard("VERY LONG SYSTEM UPDATES TITLE", "UPDATE"))
 
         for _ in range(3):
             img, draw = _new_canvas()
             deck.render(draw, OLED_WIDTH, OLED_HEIGHT)
             _assert_clean_outer_margin(self, img, f"HeroCardDeckView idx={deck.active_index}")
-            # Verificar que no se dibuja barra de cabecera ni divisor superior en y=13
+            # Verify no header bar or top divider is drawn at y=13
             px = img.load()
-            self.assertEqual(px[10, 13], 0, "HeroCardDeckView no debe tener divisor de cabecera en y=13")
+            self.assertEqual(px[10, 13], 0, "HeroCardDeckView must not draw header divider at y=13")
             action = deck.handle_input(InputEvent.RIGHT)
             self.assertEqual(action.action_type, ViewActionType.NONE)
 
@@ -195,9 +195,9 @@ class TestUnifiedViews(unittest.TestCase):
         self.assertEqual(deck.handle_input(InputEvent.KEY3).action_type, ViewActionType.POP_VIEW)
 
     def test_hero_card_deck_many_items_counter(self) -> None:
-        deck = HeroCardDeckView("REDES WI-FI")
+        deck = HeroCardDeckView("WI-FI NETWORKS")
         for i in range(12):
-            deck.add_card(HeroCard(f"RED_CORPORATIVA_{i:02d}", "LOCK"))
+            deck.add_card(HeroCard(f"CORP_NETWORK_{i:02d}", "LOCK"))
         img, draw = _new_canvas()
         deck.render(draw, OLED_WIDTH, OLED_HEIGHT)
         _assert_clean_outer_margin(self, img, "HeroCardDeckView >7 items")
@@ -205,13 +205,13 @@ class TestUnifiedViews(unittest.TestCase):
     def test_detail_card_loading_and_scroll(self) -> None:
         refreshed = []
         view = DetailCardView(
-            title="ESTADO SISTEMA",
+            title="SYSTEM STATUS",
             initial_lines=[
-                "Temp CPU: 45.2 C",
-                "Carga: 0.42",
+                "CPU Temp: 45.2 C",
+                "Load: 0.42",
                 "RAM: 142MB / 512MB",
                 "Kernel: 6.18.50+rpt-rpi-v7",
-                "Almacenamiento: OverlayFS activo en raiz",
+                "Storage: OverlayFS active on root",
             ],
             on_refresh=lambda: refreshed.append(True),
             level=NoticeLevel.OK,
@@ -237,14 +237,14 @@ class TestUnifiedViews(unittest.TestCase):
     def test_notice_view_scroll_and_action(self) -> None:
         triggered = []
         view = NoticeView(
-            title="CLAVE INCORRECTA",
+            title="WRONG PASSWORD",
             lines=[
-                "La clave ingresada fue rechazada por el punto de acceso.",
-                "Verifique mayusculas, simbolos y distribucion de teclado.",
-                "Presione ENT para intentar con una clave nueva.",
+                "The password entered was rejected by the access point.",
+                "Check uppercase letters, symbols, and keyboard layout.",
+                "Press ENT to try again with a new password.",
             ],
             level=NoticeLevel.ERROR,
-            action_label="CLAVE",
+            action_label="PASS",
             on_action=lambda: triggered.append(True),
         )
         img, draw = _new_canvas()
@@ -259,28 +259,28 @@ class TestUnifiedViews(unittest.TestCase):
 
     def test_update_progress_strict_lock_reset_and_scroll(self) -> None:
         started = []
-        view = UpdateProgressView(title="ACTUALIZAR SISTEMA", on_start=lambda: started.append(True))
+        view = UpdateProgressView(title="UPDATE SYSTEM", on_start=lambda: started.append(True))
         view.start()
         self.assertEqual(len(started), 1)
 
-        # Bloqueo estricto mientras corre
+        # Strict lock while running
         for ev in (InputEvent.KEY1, InputEvent.KEY2, InputEvent.KEY3, InputEvent.UP, InputEvent.DOWN, InputEvent.PRESS):
             self.assertEqual(view.handle_input(ev).action_type, ViewActionType.NONE)
 
-        view.set_progress("Actualizando APT...", 0.45)
+        view.set_progress("Updating APT...", 0.45)
         img_run, draw_run = _new_canvas()
         view.render(draw_run, OLED_WIDTH, OLED_HEIGHT)
         _assert_clean_outer_margin(self, img_run, "UpdateProgressView running")
         px_run = img_run.load()
-        self.assertNotEqual(px_run[2, 30], 0, "UpdateProgressView running debe usar el marco unificado")
-        self.assertNotEqual(px_run[125, 30], 0, "UpdateProgressView running debe tener borde derecho")
-        self.assertNotEqual(px_run[64, 57], 0, "UpdateProgressView running debe mantener borde inferior limpio")
-        # Sin barra de progreso horizontal en y=18: zona de spinner limpia
-        self.assertEqual(px_run[10, 18], 0, "UpdateProgressView no debe dibujar barra de progreso")
+        self.assertNotEqual(px_run[2, 30], 0, "UpdateProgressView running must use unified frame")
+        self.assertNotEqual(px_run[125, 30], 0, "UpdateProgressView running must have right border")
+        self.assertNotEqual(px_run[64, 57], 0, "UpdateProgressView running must keep clean bottom border")
+        # No horizontal progress bar at y=18: spinner area stays clean
+        self.assertEqual(px_run[10, 18], 0, "UpdateProgressView must not draw progress bar")
 
-        # Variante indeterminada (escaner Wi-Fi / IA) comparte el mismo layout de spinner + subtitulo
-        ind_view = UpdateProgressView(title="ESCANER WI-FI", indeterminate=True)
-        ind_view.stage_message = "Buscando redes..."
+        # Indeterminate variant (Wi-Fi scanner / AI) shares the same spinner + subtitle layout
+        ind_view = UpdateProgressView(title="WI-FI SCANNER", indeterminate=True)
+        ind_view.stage_message = "Scanning networks..."
         ind_view.update()
         img_ind, draw_ind = _new_canvas()
         ind_view.render(draw_ind, OLED_WIDTH, OLED_HEIGHT)
@@ -288,15 +288,15 @@ class TestUnifiedViews(unittest.TestCase):
         px_ind = img_ind.load()
         self.assertNotEqual(px_ind[2, 30], 0)
         self.assertNotEqual(px_ind[125, 30], 0)
-        self.assertNotEqual(px_ind[64, 57], 0, "Carga indeterminada debe mantener borde inferior limpio")
+        self.assertNotEqual(px_ind[64, 57], 0, "Indeterminate spinner must keep clean bottom border")
 
-        # Finalización con texto largo desplazable
+        # Completion with long scrollable text
         view.set_completed(
             success=False,
-            summary="Fallo al conectar",
+            summary="Connection failed",
             details=[
-                "No se pudo conectar a los repositorios Debian.",
-                "Verifique su conexion Wi-Fi o Ethernet y reintente.",
+                "Could not connect to the Debian package repositories.",
+                "Check your Wi-Fi or Ethernet connection and try again.",
             ],
         )
         img_done, draw_done = _new_canvas()
@@ -307,54 +307,54 @@ class TestUnifiedViews(unittest.TestCase):
         self.assertGreater(view.scroll_offset, 0)
         self.assertEqual(view.handle_input(InputEvent.KEY3).action_type, ViewActionType.POP_VIEW)
 
-        # Re-ejecución limpia tras reset automático en start()
+        # Clean re-run after automatic reset in start()
         view.start()
         self.assertTrue(view.is_running)
         self.assertFalse(view.is_finished)
         self.assertEqual(len(started), 2)
 
     def test_wifi_password_and_virtual_keyboard_bounds(self) -> None:
-        pw = WiFiPasswordView(ssid="RedCorporativa_5G", initial_text="ClaveSegura123")
+        pw = WiFiPasswordView(ssid="CorpNet_5G", initial_text="SecurePass123")
         for vis in (False, True):
             pw.is_visible = vis
             img, draw = _new_canvas()
             pw.render(draw, OLED_WIDTH, OLED_HEIGHT)
             _assert_clean_outer_margin(self, img, f"WiFiPasswordView vis={vis}")
             px = img.load()
-            # Marco unificado de instrumento (2, 6)-(125, 57) con borde inferior limpio
-            self.assertNotEqual(px[2, 30], 0, "WiFiPasswordView debe usar marco unificado")
-            self.assertNotEqual(px[125, 30], 0, "WiFiPasswordView debe tener borde derecho")
-            self.assertNotEqual(px[64, 57], 0, "WiFiPasswordView debe mantener borde inferior limpio")
-            # Campo compacto (6, 31)-(121, 48)
-            self.assertNotEqual(px[6, 31], 0, "Campo compacto superior ausente")
-            self.assertNotEqual(px[6, 48], 0, "Campo compacto inferior ausente")
+            # Unified instrument frame (2, 6)-(125, 57) with clean bottom border
+            self.assertNotEqual(px[2, 30], 0, "WiFiPasswordView must use unified frame")
+            self.assertNotEqual(px[125, 30], 0, "WiFiPasswordView must have right border")
+            self.assertNotEqual(px[64, 57], 0, "WiFiPasswordView must keep clean bottom border")
+            # Compact input field (6, 31)-(121, 48)
+            self.assertNotEqual(px[6, 31], 0, "Compact input field top border missing")
+            self.assertNotEqual(px[6, 48], 0, "Compact input field bottom border missing")
 
         pw.is_visible = False
-        pw.error_message = "Min. 8 caracteres obligatorios"
+        pw.error_message = "Min. 8 characters required"
         img_err, draw_err = _new_canvas()
         pw.render(draw_err, OLED_WIDTH, OLED_HEIGHT)
         _assert_clean_outer_margin(self, img_err, "WiFiPasswordView error")
-        # El error no debe rellenar el interior del campo compacto con una barra solida
-        self.assertEqual(img_err.load()[8, 33], 0, "Error no debe tapar el campo con bloque invertido")
+        # Error state must not fill the compact field interior with a solid bar
+        self.assertEqual(img_err.load()[8, 33], 0, "Error must not cover field with inverted block")
 
-        # Estado sin teclado USB y modo HID
+        # No USB keyboard and HID mode states
         for kwargs, label in (
             ({"keyboard_status": lambda: False}, "no_keyboard"),
             ({"usb_gadget_active": True}, "usb_hid"),
         ):
-            pw_alt = WiFiPasswordView(ssid="Oficina_5G", **kwargs)
+            pw_alt = WiFiPasswordView(ssid="Office_5G", **kwargs)
             img_alt, draw_alt = _new_canvas()
             pw_alt.render(draw_alt, OLED_WIDTH, OLED_HEIGHT)
             _assert_clean_outer_margin(self, img_alt, f"WiFiPasswordView {label}")
 
-        vk = VirtualKeyboardInputView(ssid="TestWiFi", initial_text="UnaClaveLargaParaProbarScroll123")
+        vk = VirtualKeyboardInputView(ssid="TestWiFi", initial_text="ALongPasswordToVerifyScroll123")
         img_vk, draw_vk = _new_canvas()
         vk.render(draw_vk, OLED_WIDTH, OLED_HEIGHT)
         _assert_clean_outer_margin(self, img_vk, "VirtualKeyboardInputView")
 
     def test_qr_code_view_and_toggle(self) -> None:
         qr = QRCodeView(
-            title="REPORTE MOVIL",
+            title="MOBILE REPORT",
             url="http://192.168.1.50:8000/r/abc12345",
             alt_url="http://10.0.0.1:8000/r/abc12345",
             net_label="WIFI",
@@ -374,23 +374,23 @@ class TestUnifiedViews(unittest.TestCase):
         sm._oled_device = fake_oled
 
         deck = HeroCardDeckView("MAIN")
-        deck.add_card(HeroCard("UTILIDADES", "TOOLS"))
+        deck.add_card(HeroCard("UTILITIES", "TOOLS"))
         sm.set_root_view(deck)
 
-        # Primer render envía frame; segundo render idéntico NO reenvía por SPI
+        # First render sends frame; identical second render does NOT resend over SPI
         sm.render()
         sm.render()
         self.assertEqual(fake_oled.display.call_count, 1)
 
-        # Cambio de vista fuerza nuevo envío
-        sm.push_view(NoticeView("AVISO", ["Cambio visible"], level=NoticeLevel.INFO))
+        # View change forces a new frame send
+        sm.push_view(NoticeView("NOTICE", ["Visible change"], level=NoticeLevel.INFO))
         sm.render()
         self.assertEqual(fake_oled.display.call_count, 2)
 
-        # Error en una vista defectuosa no rompe ScreenManager
+        # Error in a faulty view does not crash ScreenManager
         class BrokenView(HeroCardDeckView):
             def render(self, draw, width=128, height=64):
-                raise RuntimeError("Fallo simulado de render")
+                raise RuntimeError("Simulated render failure")
 
         sm.push_view(BrokenView("BROKEN"))
         buf = sm.render()
@@ -399,16 +399,16 @@ class TestUnifiedViews(unittest.TestCase):
 
     def test_battery_telemetry_view_states(self) -> None:
         refreshed = []
-        view = BatteryTelemetryView(title="BATERIA", on_refresh=lambda: refreshed.append(True))
+        view = BatteryTelemetryView(title="BATTERY", on_refresh=lambda: refreshed.append(True))
 
-        # Fallback sin metricas
+        # Fallback without metrics
         img_empty, draw_empty = _new_canvas()
         view.render(draw_empty, OLED_WIDTH, OLED_HEIGHT)
         _assert_clean_outer_margin(self, img_empty, "BatteryTelemetryView empty")
 
-        # Estado en carga (con rayo)
+        # Charging state (with bolt icon)
         view.set_content(
-            lines=["Nivel: 76%"],
+            lines=["Level: 76%"],
             status="OK",
             is_loading=False,
             level=NoticeLevel.OK,
@@ -425,9 +425,9 @@ class TestUnifiedViews(unittest.TestCase):
         view.render(draw_chg, OLED_WIDTH, OLED_HEIGHT)
         _assert_clean_outer_margin(self, img_chg, "BatteryTelemetryView charging")
 
-        # Estado en descarga normal
+        # Normal discharging state
         view.set_content(
-            lines=["Nivel: 88%"],
+            lines=["Level: 88%"],
             status="OK",
             is_loading=False,
             level=NoticeLevel.OK,
@@ -443,12 +443,12 @@ class TestUnifiedViews(unittest.TestCase):
         img_bat, draw_bat = _new_canvas()
         view.render(draw_bat, OLED_WIDTH, OLED_HEIGHT)
         _assert_clean_outer_margin(self, img_bat, "BatteryTelemetryView normal")
-        # Cabecera normal NO debe tener franja invertida completa en x=120, y=2
+        # Normal header must NOT have a full inverted bar at x=120, y=2
         self.assertEqual(img_bat.load()[120, 2], 0)
 
-        # Bateria baja <= 15% en descarga: mismo marco unificado con icono warn en cabecera
+        # Low battery <= 15% discharging: same unified frame with warn icon in header
         view.set_content(
-            lines=["Nivel: 10%"],
+            lines=["Level: 10%"],
             status="OK",
             is_loading=False,
             level=NoticeLevel.WARNING,
@@ -465,16 +465,16 @@ class TestUnifiedViews(unittest.TestCase):
         view.render(draw_low, OLED_WIDTH, OLED_HEIGHT)
         _assert_clean_outer_margin(self, img_low, "BatteryTelemetryView low")
         px_low = img_low.load()
-        self.assertNotEqual(px_low[2, 30], 0, "BatteryTelemetryView debe usar el marco unificado")
-        self.assertNotEqual(px_low[125, 30], 0, "BatteryTelemetryView debe tener borde derecho")
-        self.assertNotEqual(px_low[64, 57], 0, "BatteryTelemetryView debe tener borde inferior limpio")
+        self.assertNotEqual(px_low[2, 30], 0, "BatteryTelemetryView must use unified frame")
+        self.assertNotEqual(px_low[125, 30], 0, "BatteryTelemetryView must have right border")
+        self.assertNotEqual(px_low[64, 57], 0, "BatteryTelemetryView must keep clean bottom border")
         self.assertNotEqual(
             img_bat.crop((5, 2, 16, 11)).tobytes(),
             img_low.crop((5, 2, 16, 11)).tobytes(),
-            "Bateria baja debe mostrar icono de advertencia en cabecera",
+            "Low battery must show warning icon in header",
         )
 
-        # Refresh por KEY2 entra en carga
+        # Refresh via KEY2 enters loading state
         view.handle_input(InputEvent.KEY2)
         self.assertTrue(view.is_loading)
         self.assertEqual(len(refreshed), 1)
@@ -483,9 +483,9 @@ class TestUnifiedViews(unittest.TestCase):
         _assert_clean_outer_margin(self, img_load, "BatteryTelemetryView loading")
 
     def test_system_telemetry_view_pagination_and_warning(self) -> None:
-        view = SystemTelemetryView(title="SISTEMA")
+        view = SystemTelemetryView(title="SYSTEM")
         view.set_content(
-            lines=["Temp CPU: 43.5 C"],
+            lines=["CPU Temp: 43.5 C"],
             status="OK",
             is_loading=False,
             level=NoticeLevel.OK,
@@ -515,9 +515,9 @@ class TestUnifiedViews(unittest.TestCase):
         self.assertEqual(view.handle_input(InputEvent.LEFT).action_type, ViewActionType.NONE)
         self.assertEqual(view.page_index, 0)
 
-        # Alerta por temperatura alta
+        # High temperature warning
         view.set_content(
-            lines=["Temp CPU: 78.2 C"],
+            lines=["CPU Temp: 78.2 C"],
             status="OK",
             is_loading=False,
             level=NoticeLevel.WARNING,
@@ -538,9 +538,9 @@ class TestUnifiedViews(unittest.TestCase):
         _assert_clean_outer_margin(self, img_warn, "SystemTelemetryView warning")
 
     def test_detail_card_hybrid_p1_p2_p3_pagination_and_geometry(self) -> None:
-        # 3 pares KV caben en 1 pagina exacta (Hero + 2 filas tabulares)
+        # 3 KV pairs fit on 1 exact page (Hero + 2 tabular rows)
         view_single = DetailCardView(
-            title="RED ACTIVA",
+            title="ACTIVE NETWORK",
             initial_lines=[
                 "IPv4: 192.168.1.100",
                 "Host: rei-pi",
@@ -553,26 +553,26 @@ class TestUnifiedViews(unittest.TestCase):
         _assert_clean_outer_margin(self, img1, "DetailCardView 1 page P1+P2+P3")
         self.assertEqual(view_single.total_pages, 1)
         px1 = img1.load()
-        # Marco instrumento P2 (2, 6)-(125, 57)
-        self.assertNotEqual(px1[2, 30], 0, "Borde izquierdo de instrumento ausente")
-        self.assertNotEqual(px1[125, 30], 0, "Borde derecho de instrumento ausente")
-        self.assertNotEqual(px1[3, 6], 0, "Borde superior de instrumento ausente")
-        self.assertNotEqual(px1[3, 57], 0, "Borde inferior de instrumento ausente")
-        # Unico divisor punteado en y=28, sin bloque invertido en (6,15) ni borde inferior recargado
-        self.assertNotEqual(px1[6, 28], 0, "Divisor punteado bajo bloque protagonista ausente")
-        self.assertEqual(px1[6, 15], 0, "Propuesta A no debe dibujar badge invertido solido")
-        self.assertNotEqual(px1[64, 57], 0, "Borde inferior debe ser continuo y limpio")
-        self.assertEqual(view_single.font, get_body_font(), "DetailCardView debe usar la fuente original de 10 px")
+        # Instrument frame P2 (2, 6)-(125, 57)
+        self.assertNotEqual(px1[2, 30], 0, "Left instrument border missing")
+        self.assertNotEqual(px1[125, 30], 0, "Right instrument border missing")
+        self.assertNotEqual(px1[3, 6], 0, "Top instrument border missing")
+        self.assertNotEqual(px1[3, 57], 0, "Bottom instrument border missing")
+        # Single dotted divider at y=28, no inverted block at (6,15), clean bottom border
+        self.assertNotEqual(px1[6, 28], 0, "Dotted divider below hero block missing")
+        self.assertEqual(px1[6, 15], 0, "Proposal A must not draw solid inverted badge")
+        self.assertNotEqual(px1[64, 57], 0, "Bottom border must be continuous and clean")
+        self.assertEqual(view_single.font, get_body_font(), "DetailCardView must use the original 10 px font")
         self.assertEqual(view_single.handle_input(InputEvent.DOWN).action_type, ViewActionType.NONE)
         self.assertEqual(view_single.page_index, 0)
 
-        # 5 pares KV se compilan en 2 paginas limpias (Hero+2 filas, luego 2 filas)
+        # 5 KV pairs compile into 2 clean pages (Hero + 2 rows, then 2 rows)
         view_multi = DetailCardView(
             title="SWITCH",
             initial_lines=[
-                "Puerto: ttyUSB0",
+                "Port: ttyUSB0",
                 "Baud: 9600",
-                "DSR: ACTIVO",
+                "DSR: ACTIVE",
                 "CTS: OK",
                 "Prompt: Switch#",
             ],
@@ -589,9 +589,9 @@ class TestUnifiedViews(unittest.TestCase):
         img_p1, draw_p1 = _new_canvas()
         view_multi.render(draw_p1, OLED_WIDTH, OLED_HEIGHT)
         _assert_clean_outer_margin(self, img_p1, "DetailCardView multi page 1")
-        self.assertNotEqual(img_p0.tobytes(), img_p1.tobytes(), "Las paginas 0 y 1 deben diferir visualmente")
+        self.assertNotEqual(img_p0.tobytes(), img_p1.tobytes(), "Pages 0 and 1 must differ visually")
 
-        # RIGHT envuelve circularmente a pagina 0; LEFT vuelve a pagina 1
+        # RIGHT wraps circularly to page 0; LEFT wraps back to page 1
         view_multi.handle_input(InputEvent.RIGHT)
         self.assertEqual(view_multi.page_index, 0)
         view_multi.handle_input(InputEvent.LEFT)
@@ -602,8 +602,8 @@ class TestUnifiedViews(unittest.TestCase):
     def test_detail_card_structured_pages_signal_bars_and_entities(self) -> None:
         pages = [
             DetailPage(
-                title="RED ACTIVA",
-                hero=DetailHero(tag="WIFI", value="Oficina_5G", signal_pct=84),
+                title="ACTIVE NETWORK",
+                hero=DetailHero(tag="WIFI", value="Office_5G", signal_pct=84),
                 rows=(
                     DetailRow(label="IP", value="192.168.1.222"),
                     DetailRow(label="INFO", value="84% 5G WPA2"),
@@ -613,12 +613,12 @@ class TestUnifiedViews(unittest.TestCase):
                 title="INTERFACES",
                 entities=(
                     DetailEntity(title="wlan0", subtitle="192.168.1.222", badge="UP", status_active=True),
-                    DetailEntity(title="usb0", subtitle="Sin direccion IPv4", badge="DOWN", status_active=False),
+                    DetailEntity(title="usb0", subtitle="No IPv4 address", badge="DOWN", status_active=False),
                 ),
             ),
         ]
         view = DetailCardView(
-            title="RED ACTIVA",
+            title="ACTIVE NETWORK",
             level=NoticeLevel.OK,
             on_refresh=lambda: None,
             pages=pages,
@@ -628,9 +628,9 @@ class TestUnifiedViews(unittest.TestCase):
         img0, draw0 = _new_canvas()
         view.render(draw0, OLED_WIDTH, OLED_HEIGHT)
         _assert_clean_outer_margin(self, img0, "DetailCardView structured page 0 signal bars")
-        # Verificar que las barras de senal se dibujan en el extremo derecho del bloque hero
+        # Verify signal bars render on the right edge of the hero block
         signal_crop = img0.crop((109, 14, 122, 24))
-        self.assertTrue(any(signal_crop.tobytes()), "Widget de barras de senal no se renderizo")
+        self.assertTrue(any(signal_crop.tobytes()), "Signal bars widget did not render")
 
         view.handle_input(InputEvent.RIGHT)
         img1, draw1 = _new_canvas()
@@ -641,12 +641,12 @@ class TestUnifiedViews(unittest.TestCase):
     def test_detail_card_levels_and_prose_fallback(self) -> None:
         for level in (NoticeLevel.OK, NoticeLevel.INFO, NoticeLevel.WARNING, NoticeLevel.ERROR):
             v = DetailCardView(
-                title="DIAGNOSTICO",
+                title="DIAGNOSTIC",
                 initial_lines=[
-                    "Sincronizando disco del sistema...",
-                    "Aplicando estado seguro de energia.",
-                    "Operacion completada correctamente.",
-                    "Puede retirar el cable de consola.",
+                    "Syncing system disks...",
+                    "Applying safe power state.",
+                    "Operation completed successfully.",
+                    "You may disconnect the console cable.",
                 ],
                 level=level,
             )
@@ -670,9 +670,9 @@ class TestUnifiedViews(unittest.TestCase):
             ]
             for plugin in structured_plugins:
                 res = plugin.run()
-                self.assertEqual(res.status, DiagnosticStatus.SUCCESS, f"{plugin.id} fallo")
-                self.assertIsInstance(res.metrics, dict, f"{plugin.id} debe devolver dict metrics")
-                self.assertIn("detail_pages", res.metrics, f"{plugin.id} debe incluir detail_pages")
+                self.assertEqual(res.status, DiagnosticStatus.SUCCESS, f"{plugin.id} failed")
+                self.assertIsInstance(res.metrics, dict, f"{plugin.id} must return dict metrics")
+                self.assertIn("detail_pages", res.metrics, f"{plugin.id} must include detail_pages")
                 self.assertGreaterEqual(len(res.metrics["detail_pages"]), 1)
 
                 view = DetailCardView(title=plugin.name, on_refresh=lambda: None)
@@ -689,9 +689,9 @@ class TestUnifiedViews(unittest.TestCase):
                     view.render(draw, OLED_WIDTH, OLED_HEIGHT)
                     _assert_clean_outer_margin(self, img, f"{plugin.id} page={p_idx}")
 
-            # PoweroffPlugin (prosa pura) tambien debe renderizar limpio dentro del marco P2
+            # PoweroffPlugin (pure prose) must also render cleanly inside the P2 frame
             p_res = PoweroffPlugin().run()
-            p_view = DetailCardView(title="APAGAR")
+            p_view = DetailCardView(title="POWER OFF")
             p_view.set_content(lines=p_res.details, status="OK", level=NoticeLevel.OK)
             img_p, draw_p = _new_canvas()
             p_view.render(draw_p, OLED_WIDTH, OLED_HEIGHT)
@@ -704,8 +704,8 @@ class TestUnifiedViews(unittest.TestCase):
 
     def test_notice_view_severity_visual_differentiation(self) -> None:
         v_ok = NoticeView(
-            title="CONECTADO",
-            lines=["Red: Oficina_5G", "IP: 192.168.1.105", "Senal: 84%"],
+            title="CONNECTED",
+            lines=["Net: Office_5G", "IP: 192.168.1.105", "Signal: 84%"],
             level=NoticeLevel.OK,
         )
         img_ok, draw_ok = _new_canvas()
@@ -713,8 +713,8 @@ class TestUnifiedViews(unittest.TestCase):
         _assert_clean_outer_margin(self, img_ok, "NoticeView OK toast")
 
         v_warn = NoticeView(
-            title="USB NO LISTO",
-            lines=["Interfaz HID ausente.", "Active Modo HID."],
+            title="USB NOT READY",
+            lines=["HID interface missing.", "Enable HID Mode."],
             level=NoticeLevel.WARNING,
         )
         img_warn, draw_warn = _new_canvas()
@@ -722,8 +722,8 @@ class TestUnifiedViews(unittest.TestCase):
         _assert_clean_outer_margin(self, img_warn, "NoticeView WARNING")
 
         v_info = NoticeView(
-            title="SIN REDES",
-            lines=["No se encontraron redes."],
+            title="NO NETWORKS",
+            lines=["No networks found."],
             level=NoticeLevel.INFO,
         )
         img_info, draw_info = _new_canvas()
@@ -731,15 +731,15 @@ class TestUnifiedViews(unittest.TestCase):
         _assert_clean_outer_margin(self, img_info, "NoticeView INFO")
 
         v_err = NoticeView(
-            title="SIN CONEXION",
-            lines=["No se pudo conectar."],
+            title="NO CONNECTION",
+            lines=["Could not connect."],
             level=NoticeLevel.ERROR,
         )
         img_err, draw_err = _new_canvas()
         v_err.render(draw_err, OLED_WIDTH, OLED_HEIGHT)
         _assert_clean_outer_margin(self, img_err, "NoticeView ERROR")
 
-        # Todas las severidades comparten marco W3 y solo cambian el micro-icono superior
+        # All severities share the W3 frame and differ only in the top micro-icon
         icon_crops = []
         for img, label in (
             (img_ok, "OK"),
@@ -748,26 +748,26 @@ class TestUnifiedViews(unittest.TestCase):
             (img_err, "ERROR"),
         ):
             px = img.load()
-            self.assertNotEqual(px[2, 30], 0, f"{label}: borde izquierdo W3 ausente")
-            self.assertNotEqual(px[125, 30], 0, f"{label}: borde derecho W3 ausente")
-            self.assertNotEqual(px[3, 6], 0, f"{label}: borde superior W3 ausente")
-            self.assertNotEqual(px[3, 57], 0, f"{label}: borde inferior W3 ausente")
-            self.assertEqual(px[120, 2], 0, f"{label}: no debe tener cabecera invertida")
+            self.assertNotEqual(px[2, 30], 0, f"{label}: W3 left border missing")
+            self.assertNotEqual(px[125, 30], 0, f"{label}: W3 right border missing")
+            self.assertNotEqual(px[3, 6], 0, f"{label}: W3 top border missing")
+            self.assertNotEqual(px[3, 57], 0, f"{label}: W3 bottom border missing")
+            self.assertEqual(px[120, 2], 0, f"{label}: must not have inverted header")
             icon_crops.append(img.crop((6, 3, 14, 10)).tobytes())
-        self.assertEqual(len(set(icon_crops)), 4, "Cada severidad debe tener un micro-icono distinto")
+        self.assertEqual(len(set(icon_crops)), 4, "Each severity must have a distinct micro-icon")
 
     def test_notice_view_w3_unified_warning_and_ok_format(self) -> None:
         v_warn = NoticeView(
-            title="USB NO LISTO",
+            title="USB NOT READY",
             lines=[
-                "Interfaz USB HID no disponible.",
-                "Active Modo HID en Utilidades > USB.",
+                "USB HID interface is not available on this port.",
+                "Enable HID Mode under Utilities > USB Mode and reboot.",
             ],
             level=NoticeLevel.WARNING,
         )
         v_ok = NoticeView(
-            title="CONECTADO",
-            lines=["Red: Oficina_5G", "IP: 192.168.1.105"],
+            title="CONNECTED",
+            lines=["Net: Office_5G", "IP: 192.168.1.105"],
             level=NoticeLevel.OK,
         )
 
@@ -779,10 +779,10 @@ class TestUnifiedViews(unittest.TestCase):
         v_ok.render(draw_ok, OLED_WIDTH, OLED_HEIGHT)
         _assert_clean_outer_margin(self, img_ok, "NoticeView OK W3")
 
-        # UpdateProgressView finalizado (exito y error) tambien usa marco W3
+        # Finished UpdateProgressView (success and error) also uses W3 frame
         for ok_flag in (True, False):
-            up = UpdateProgressView(title="ACTUALIZAR SISTEMA")
-            up.set_completed(success=ok_flag, summary="Resumen", details=["Detalle de prueba"])
+            up = UpdateProgressView(title="UPDATE SYSTEM")
+            up.set_completed(success=ok_flag, summary="Summary", details=["Test detail"])
             img_up, draw_up = _new_canvas()
             up.render(draw_up, OLED_WIDTH, OLED_HEIGHT)
             _assert_clean_outer_margin(self, img_up, f"UpdateProgressView W3 ok={ok_flag}")
@@ -792,18 +792,18 @@ class TestUnifiedViews(unittest.TestCase):
             self.assertNotEqual(px_up[3, 6], 0)
             self.assertNotEqual(px_up[3, 57], 0)
 
-        # Advertencia larga con mas de 3 lineas permite scroll
+        # Long warning with >3 wrapped lines allows scrolling
         v_warn.handle_input(InputEvent.DOWN)
         self.assertGreater(v_warn.scroll_offset, 0)
 
     def test_confirm_dialog_c1_safe_default_focus_and_navigation(self) -> None:
         confirmed = []
         dlg = ConfirmDialogView(
-            title="APAGAR",
-            question="APAGAR EQUIPO?",
+            title="POWER OFF",
+            question="POWER OFF DEVICE?",
             icon_name="POWEROFF",
             cancel_label="NO",
-            confirm_label="APAGAR",
+            confirm_label="OFF",
             on_confirm=lambda: confirmed.append(True),
             default_confirm=False,
         )
@@ -812,15 +812,15 @@ class TestUnifiedViews(unittest.TestCase):
         img_no, draw_no = _new_canvas()
         dlg.render(draw_no, OLED_WIDTH, OLED_HEIGHT)
         _assert_clean_outer_margin(self, img_no, "ConfirmDialogView NO focused")
-        # Foco en NO -> interior del boton izquierdo invertido (x=10, y=46 encendido)
+        # Focus on NO -> left button interior inverted (x=10, y=46 lit)
         self.assertNotEqual(img_no.load()[10, 46], 0)
         self.assertEqual(img_no.load()[80, 46], 0)
 
-        # ENTER por defecto cancela sin confirmar
+        # Default ENTER cancels without confirming
         self.assertEqual(dlg.handle_input(InputEvent.ENTER).action_type, ViewActionType.POP_VIEW)
         self.assertEqual(len(confirmed), 0)
 
-        # RIGHT mueve foco a confirmar
+        # RIGHT moves focus to confirm
         self.assertEqual(dlg.handle_input(InputEvent.RIGHT).action_type, ViewActionType.NONE)
         self.assertTrue(dlg.selected_confirm)
 
@@ -830,32 +830,32 @@ class TestUnifiedViews(unittest.TestCase):
         self.assertEqual(img_yes.load()[10, 46], 0)
         self.assertNotEqual(img_yes.load()[80, 46], 0)
 
-        # KEY3 siempre cancela aunque este seleccionado confirmar
+        # KEY3 always cancels even when confirm is selected
         self.assertEqual(dlg.handle_input(InputEvent.KEY3).action_type, ViewActionType.POP_VIEW)
         self.assertEqual(len(confirmed), 0)
 
-        # LEFT vuelve a NO; RIGHT + ENTER dispara on_confirm
+        # LEFT returns to NO; RIGHT + ENTER fires on_confirm
         dlg.handle_input(InputEvent.LEFT)
         self.assertFalse(dlg.selected_confirm)
         dlg.handle_input(InputEvent.RIGHT)
         self.assertEqual(dlg.handle_input(InputEvent.ENTER).action_type, ViewActionType.NONE)
         self.assertEqual(len(confirmed), 1)
 
-        # Verificar tamano y margenes de REINICIAR
+        # Verify size and margins of REBOOT dialog
         dlg_reb = ConfirmDialogView(
-            title="REINICIAR",
-            question="REINICIAR EQUIPO?",
+            title="REBOOT",
+            question="REBOOT DEVICE?",
             icon_name="REBOOT",
             cancel_label="NO",
-            confirm_label="REINICIAR",
+            confirm_label="REBOOT",
         )
         img_reb, draw_reb = _new_canvas()
         dlg_reb.render(draw_reb, OLED_WIDTH, OLED_HEIGHT)
-        _assert_clean_outer_margin(self, img_reb, "ConfirmDialogView REINICIAR")
+        _assert_clean_outer_margin(self, img_reb, "ConfirmDialogView REBOOT")
 
 
 class TestTelemetryPluginsMetrics(unittest.TestCase):
-    """Valida que los plugins de bateria y sistema exponen metricas estructuradas."""
+    """Validates that battery and system plugins expose structured metrics."""
 
     def test_battery_and_system_plugins_return_structured_metrics(self) -> None:
         bat_res = BatteryStatusPlugin().run()
@@ -872,7 +872,7 @@ class TestTelemetryPluginsMetrics(unittest.TestCase):
 
 
 class TestREIAppDryRunSmoke(unittest.TestCase):
-    """Smoke test de REIApp completo en modo REI_DRY_RUN=1."""
+    """Full REIApp smoke test and OLED pixel-width regression guards in REI_DRY_RUN=1 mode."""
 
     def test_app_initializes_and_renders_root_menu(self) -> None:
         prev = os.environ.get("REI_DRY_RUN")
@@ -889,17 +889,71 @@ class TestREIAppDryRunSmoke(unittest.TestCase):
                 self.assertIsInstance(app._detail_views["diag_battery"], BatteryTelemetryView)
                 self.assertIsInstance(app._detail_views["diag_system"], SystemTelemetryView)
 
-                # Verificar que APAGAR pide confirmacion (NoticeView) antes de ejecutar
+                # Verify POWER OFF prompts confirmation dialog before executing
                 root_deck = app.screen_manager.current_view
                 util_deck = root_deck.cards[0].submenu
-                power_card = next(c for c in util_deck.cards if c.title == "ALIMENTACION")
+                power_card = next(c for c in util_deck.cards if c.title == "POWER")
                 power_deck = power_card.submenu
-                apagar_card = next(c for c in power_deck.cards if c.title == "APAGAR")
-                self.assertIsNone(apagar_card.submenu)
-                self.assertIsNotNone(apagar_card.on_select)
-                apagar_card.on_select()
+                poweroff_card = next(c for c in power_deck.cards if c.title == "POWER OFF")
+                self.assertIsNone(poweroff_card.submenu)
+                self.assertIsNotNone(poweroff_card.on_select)
+                poweroff_card.on_select()
                 self.assertIsInstance(app.screen_manager.current_view, ConfirmDialogView)
                 self.assertFalse(app.screen_manager.current_view.selected_confirm)
+            finally:
+                app.shutdown()
+        finally:
+            if prev is None:
+                os.environ.pop("REI_DRY_RUN", None)
+            else:
+                os.environ["REI_DRY_RUN"] = prev
+
+    def test_all_menu_labels_and_chrome_tags_fit_oled_pixel_budgets(self) -> None:
+        prev = os.environ.get("REI_DRY_RUN")
+        os.environ["REI_DRY_RUN"] = "1"
+        try:
+            from main import REIApp
+
+            app = REIApp()
+            try:
+                _, draw = _new_canvas()
+                body_font = get_body_font()
+                small_font = get_small_font()
+
+                visited = set()
+                decks_checked = 0
+                cards_checked = 0
+
+                def walk_deck(deck: HeroCardDeckView, path: str) -> None:
+                    nonlocal decks_checked, cards_checked
+                    if id(deck) in visited:
+                        return
+                    visited.add(id(deck))
+                    decks_checked += 1
+                    for card in deck.cards:
+                        cards_checked += 1
+                        width_px = measure_text_px(draw, card.title.upper(), body_font)
+                        self.assertLessEqual(
+                            width_px,
+                            116,
+                            f"Menu card '{path}/{card.title}' width {width_px}px exceeds 116px OLED budget",
+                        )
+                        if isinstance(card.submenu, HeroCardDeckView):
+                            walk_deck(card.submenu, f"{path}/{card.title}")
+
+                walk_deck(app.screen_manager.current_view, "ROOT")
+                self.assertGreaterEqual(decks_checked, 10)
+                self.assertGreaterEqual(cards_checked, 30)
+
+                # ConfirmDialogView button labels must fit <= 51 px
+                for btn in ("NO", "YES", "OFF", "REBOOT"):
+                    w = measure_text_px(draw, btn, body_font)
+                    self.assertLessEqual(w, 51, f"Confirm button '{btn}' width {w}px exceeds 51px budget")
+
+                # Instrument-frame right status tags must fit <= 34 px
+                for tag in ("OK", "WARN", "ERR", "CHG", "LOW", "FULL", "1/2", "9/9"):
+                    w = measure_text_px(draw, tag, small_font)
+                    self.assertLessEqual(w, 34, f"Status tag '{tag}' width {w}px exceeds 34px budget")
             finally:
                 app.shutdown()
         finally:
