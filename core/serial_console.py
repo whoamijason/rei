@@ -1,12 +1,12 @@
 """
-REI - Capa de Transporte Serial y Detección Pasiva para Switches (core/serial_console.py)
+REI - Serial Transport Layer and Passive Switch Detection (core/serial_console.py)
 
-Proporciona descubrimiento multi-puerto (/dev/ttyUSB* para cables consola USB->RJ45
-y /dev/ttyACM* para cables USB Mini-B/Micro-B/USB-C directos), auto-detección segura
-de baudrate enviando únicamente saltos de línea (sin comandos ni credenciales),
-clasificación de prompts y huella digital pasiva del fabricante.
+Provides multi-port discovery (/dev/ttyUSB* for USB->RJ45 console cables and
+/dev/ttyACM* for direct USB Mini-B/Micro-B/USB-C console cables), safe baudrate
+auto-detection by sending only line breaks (no commands or credentials), prompt
+classification, and passive vendor fingerprinting.
 
-Soporta simulación segura mediante REI_DRY_RUN=1 o REI_MOCK_SERIAL=1.
+Supports safe simulation via REI_DRY_RUN=1 or REI_MOCK_SERIAL=1.
 """
 
 from dataclasses import dataclass, field
@@ -34,10 +34,10 @@ except ImportError:
 
 DEFAULT_BAUDRATES: Tuple[int, ...] = (9600, 115200, 38400)
 
-# Secuencias ANSI/VT100 que algunos switches envían en banners o prompts
+# ANSI/VT100 escape sequences emitted by some switches in banners or prompts
 _ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[@-Z\\-_]")
 
-# Chips USB-Serial conocidos para priorizar el puerto correcto en sistemas con varios dispositivos
+# Known USB-to-serial chipsets to prioritize the right port on multi-device hosts
 _PREFERRED_CHIP_KEYWORDS: Tuple[str, ...] = (
     "ftdi",
     "ft232",
@@ -51,7 +51,7 @@ _PREFERRED_CHIP_KEYWORDS: Tuple[str, ...] = (
     "console",
 )
 
-# Patrones de clasificación de estado de prompt (de más específico a más general)
+# Prompt state classification patterns (most specific to most general)
 _INITIAL_DIALOG_RE = re.compile(
     r"(initial\s+configuration\s+dialog|continue\s+with\s+configuration\s+dialog).*?\[yes/no\]",
     re.IGNORECASE | re.DOTALL,
@@ -82,7 +82,7 @@ _HUAWEI_SYS_PROMPT_RE = re.compile(
     r"^\[[A-Za-z0-9._\-]{1,48}\]\s*$"
 )
 
-# Huellas pasivas de fabricantes visibles en banner/prompt (sin enviar comandos)
+# Passive vendor fingerprints visible in banner/prompt (without sending commands)
 _PASSIVE_VENDOR_RULES: Tuple[Tuple[str, Tuple[re.Pattern, ...]], ...] = (
     (
         "cisco_ios",
@@ -168,7 +168,7 @@ _PASSIVE_VENDOR_RULES: Tuple[Tuple[str, Tuple[re.Pattern, ...]], ...] = (
 
 
 class ConsolePromptState(Enum):
-    """Estado actual detectado en la consola serial del switch."""
+    """Current state detected on the switch serial console."""
 
     NO_RESPONSE = "NO_RESPONSE"
     PRESS_RETURN = "PRESS_RETURN"
@@ -182,7 +182,7 @@ class ConsolePromptState(Enum):
 
 @dataclass
 class SerialPortInfo:
-    """Metadatos de un puerto serial físico detectado en el host."""
+    """Metadata for a physical serial port detected on the host."""
 
     device: str
     description: str = ""
@@ -194,7 +194,7 @@ class SerialPortInfo:
 
     @property
     def short_label(self) -> str:
-        """Etiqueta compacta para mostrar en la pantalla OLED."""
+        """Compact label for rendering on the OLED display."""
         base = os.path.basename(self.device)
         kind_tag = "USB-C/B" if self.kind == "USB_DIRECT" else "RJ45"
         return f"{base} ({kind_tag})"
@@ -202,7 +202,7 @@ class SerialPortInfo:
 
 @dataclass
 class SerialProbeResult:
-    """Resultado completo de la Fase 1 (detección pasiva de puerto, baudrate y prompt)."""
+    """Complete Phase 1 result (passive port, baudrate, and prompt detection)."""
 
     port: Optional[SerialPortInfo] = None
     baudrate: int = 9600
@@ -217,12 +217,12 @@ class SerialProbeResult:
 
     @property
     def is_responsive(self) -> bool:
-        """Indica si el switch devolvió texto ASCII legible en consola."""
+        """Indicates whether the switch returned legible ASCII text on the console."""
         return self.prompt_state != ConsolePromptState.NO_RESPONSE and self.port is not None
 
     @property
     def requires_auth(self) -> bool:
-        """Indica si el switch solicita usuario y/o contraseña antes de operar."""
+        """Indicates whether the switch prompts for username and/or password."""
         return self.prompt_state in (
             ConsolePromptState.LOGIN_USERNAME,
             ConsolePromptState.LOGIN_PASSWORD,
@@ -230,12 +230,12 @@ class SerialProbeResult:
 
     @property
     def is_privileged(self) -> bool:
-        """Indica si la consola ya se encuentra en modo privilegiado (#)."""
+        """Indicates whether the console is already in privileged mode (#)."""
         return self.prompt_state == ConsolePromptState.PRIV_EXEC
 
 
 def clean_console_text(raw: bytes) -> str:
-    """Decodifica bytes de consola serial eliminando secuencias ANSI y nulos."""
+    """Decodes serial console bytes while stripping ANSI sequences and NULs."""
     if not raw:
         return ""
     text = raw.decode("latin-1", errors="ignore")
@@ -247,8 +247,8 @@ def clean_console_text(raw: bytes) -> str:
 
 def is_legible_ascii(raw: bytes, min_ratio: float = 0.85) -> bool:
     """
-    Determina si un bloque de bytes corresponde a texto ASCII legible y no a
-    ruido binario producto de un baudrate incorrecto.
+    Determines whether a byte block represents legible ASCII text rather than
+    binary garbage caused by a mismatched baudrate.
     """
     if not raw:
         return False
@@ -257,7 +257,7 @@ def is_legible_ascii(raw: bytes, min_ratio: float = 0.85) -> bool:
     if not cleaned:
         return False
 
-    # Quitar secuencias de escape ANSI antes de evaluar proporción imprimible
+    # Strip ANSI escape sequences before evaluating printable ratio
     text_no_ansi = _ANSI_ESCAPE_RE.sub("", cleaned.decode("latin-1", errors="ignore"))
     if not text_no_ansi.strip():
         return False
@@ -272,15 +272,15 @@ def is_legible_ascii(raw: bytes, min_ratio: float = 0.85) -> bool:
     if ratio < min_ratio:
         return False
 
-    # Debe contener al menos un carácter alfanumérico o símbolo típico de prompt
+    # Must contain at least one alphanumeric character or typical prompt symbol
     has_meaningful = any(ch.isalnum() or ch in (">", "#", ":", "[", "]") for ch in text_no_ansi)
     return has_meaningful
 
 
 def classify_prompt_state(text: str) -> Tuple[ConsolePromptState, str]:
     """
-    Clasifica el estado actual del prompt a partir del texto capturado en consola.
-    Devuelve (ConsolePromptState, ultima_linea_significativa).
+    Classifies the current prompt state from captured console text.
+    Returns (ConsolePromptState, last_meaningful_line).
     """
     if not text or not text.strip():
         return ConsolePromptState.NO_RESPONSE, ""
@@ -292,7 +292,7 @@ def classify_prompt_state(text: str) -> Tuple[ConsolePromptState, str]:
     last_line = lines[-1]
     tail_block = "\n".join(lines[-2:])
 
-    # 1. Priorizar el estado exacto de la última línea activa (login o prompt CLI)
+    # 1. Prioritize the exact state of the active last line (login or CLI prompt)
     if _LOGIN_USER_RE.search(last_line):
         return ConsolePromptState.LOGIN_USERNAME, last_line
 
@@ -305,8 +305,8 @@ def classify_prompt_state(text: str) -> Tuple[ConsolePromptState, str]:
     if _USER_PROMPT_RE.match(last_line):
         return ConsolePromptState.USER_EXEC, last_line
 
-    # 2. Diálogos de arranque o bienvenida cuando aún no hay prompt CLI
-    # Evaluar primero la última línea para que un mensaje antiguo no tape uno nuevo
+    # 2. Boot or welcome dialogs when no CLI prompt is present yet
+    # Check the last line first so an older banner message does not shadow a newer prompt
     if _PRESS_RETURN_RE.search(last_line):
         return ConsolePromptState.PRESS_RETURN, last_line
 
@@ -321,8 +321,8 @@ def classify_prompt_state(text: str) -> Tuple[ConsolePromptState, str]:
 
 def detect_vendor_passive(banner: str, prompt_line: str = "") -> Optional[str]:
     """
-    Identifica de forma estrictamente pasiva el fabricante probable a partir del
-    banner y la línea de prompt, sin enviar comandos al switch.
+    Passively identifies the probable vendor from banner and prompt lines
+    without sending commands to the switch.
     """
     combined = f"{banner or ''}\n{prompt_line or ''}".strip()
     if not combined:
@@ -337,22 +337,22 @@ def detect_vendor_passive(banner: str, prompt_line: str = "") -> Optional[str]:
 
 
 def extract_hostname_hint(prompt_line: str) -> str:
-    """Extrae un nombre de host probable desde una línea de prompt CLI."""
+    """Extracts a probable hostname from a CLI prompt line."""
     line = (prompt_line or "").strip()
     if not line:
         return ""
 
-    # Formato MikroTik: [admin@Core-MT] >
+    # MikroTik format: [admin@Core-MT] >
     mt_match = re.match(r"^\[[^@\]]+@([^\]]+)\]\s*>", line)
     if mt_match:
         return mt_match.group(1).strip()
 
-    # Formato Huawei: <Core-SW> o [Core-SW]
+    # Huawei format: <Core-SW> or [Core-SW]
     hw_match = re.match(r"^[<\[]([A-Za-z0-9._\-]{1,48})[>\]]$", line)
     if hw_match:
         return hw_match.group(1).strip()
 
-    # Formato estándar Cisco / TP-Link / Aruba / Samsung: Switch-2960S# o Switch>
+    # Standard Cisco / TP-Link / Aruba / Samsung format: Switch-2960S# or Switch>
     std_match = re.match(r"^([A-Za-z0-9._\-]{1,48})(?:\([^)]*\))?[#>]$", line)
     if std_match:
         return std_match.group(1).strip()
@@ -362,7 +362,7 @@ def extract_hostname_hint(prompt_line: str) -> str:
 
 class SerialConsoleManager:
     """
-    Gestor de puertos seriales y auto-detección pasiva para switches gestionables.
+    Serial port manager and passive auto-detector for managed switches.
     """
 
     def __init__(
@@ -377,7 +377,7 @@ class SerialConsoleManager:
 
     @staticmethod
     def is_mock_mode() -> bool:
-        """Retorna True si la ejecución está en modo Dry-Run o Mock Serial."""
+        """Returns True if running in Dry-Run or Mock Serial mode."""
         return (
             os.getenv("REI_DRY_RUN") == "1"
             or os.getenv("REI_MOCK_SERIAL") == "1"
@@ -385,7 +385,7 @@ class SerialConsoleManager:
 
     @staticmethod
     def _classify_port(device: str, description: str, manufacturer: str) -> Tuple[str, int]:
-        """Clasifica el tipo de cable consola y asigna prioridad de escaneo."""
+        """Classifies the console cable type and assigns scan priority."""
         dev_lower = device.lower()
         meta = f"{description} {manufacturer}".lower()
         is_direct = "ttyacm" in dev_lower
@@ -400,8 +400,8 @@ class SerialConsoleManager:
 
     def list_console_ports(self) -> List[SerialPortInfo]:
         """
-        Descubre puertos seriales USB disponibles (/dev/ttyUSB* y /dev/ttyACM*).
-        En modo simulación devuelve un puerto virtual consistente con el escenario activo.
+        Discovers available USB serial ports (/dev/ttyUSB* and /dev/ttyACM*).
+        In simulation mode returns a virtual port matching the active scenario.
         """
         if self.is_mock_mode():
             scenario = (os.getenv("REI_MOCK_SERIAL_SCENARIO") or "cisco_priv").strip().lower()
@@ -411,7 +411,7 @@ class SerialConsoleManager:
                 return [
                     SerialPortInfo(
                         device="/dev/ttyACM0",
-                        description="Cisco USB Console (Simulado)",
+                        description="Cisco USB Console (Simulated)",
                         manufacturer="Cisco Systems",
                         vid=0x05A6,
                         pid=0x0009,
@@ -422,7 +422,7 @@ class SerialConsoleManager:
             return [
                 SerialPortInfo(
                     device="/dev/ttyUSB0",
-                    description="FT232R USB UART (Simulado)",
+                    description="FT232R USB UART (Simulated)",
                     manufacturer="FTDI",
                     vid=0x0403,
                     pid=0x6001,
@@ -456,9 +456,9 @@ class SerialConsoleManager:
                     )
                     seen_devices.add(dev)
             except OSError as ex:
-                logger.warning(f"Error enumerando puertos con pyserial: {ex}")
+                logger.warning(f"Error enumerating ports with pyserial: {ex}")
 
-        # Respaldo directo en /dev por si list_ports no está disponible o falla udev
+        # Direct fallback in /dev in case list_ports is unavailable or udev fails
         if os.path.isdir("/dev"):
             try:
                 for entry in sorted(os.listdir("/dev")):
@@ -471,7 +471,7 @@ class SerialConsoleManager:
                     ports.append(
                         SerialPortInfo(
                             device=dev,
-                            description="Consola USB",
+                            description="USB Console",
                             manufacturer="",
                             kind=kind,
                             priority=priority,
@@ -479,13 +479,13 @@ class SerialConsoleManager:
                     )
                     seen_devices.add(dev)
             except OSError as ex:
-                logger.debug(f"No se pudo inspeccionar /dev para puertos seriales: {ex}")
+                logger.debug(f"Could not inspect /dev for serial ports: {ex}")
 
         ports.sort(key=lambda item: (item.priority, item.device))
         return ports
 
     def _open_serial(self, device: str, baudrate: int) -> Any:
-        """Abre un puerto serial físico o mediante fábrica inyectada en pruebas."""
+        """Opens a physical serial port or uses the injected test factory."""
         if self._serial_factory is not None:
             ser = self._serial_factory(
                 port=device,
@@ -501,7 +501,7 @@ class SerialConsoleManager:
             return ser
 
         if not PYSERIAL_AVAILABLE or serial is None:
-            raise RuntimeError("pyserial no está instalado en el entorno Python.")
+            raise RuntimeError("pyserial is not installed in the Python environment.")
 
         ser = serial.Serial(
             port=device,
@@ -515,8 +515,8 @@ class SerialConsoleManager:
             rtscts=False,
             dsrdtr=False,
         )
-        # Activar DTR/RTS explícitamente: requerido por consolas USB CDC-ACM (Cisco Mini-B)
-        # para activar el puente UART interno y el cambio de medio RJ45 <-> USB.
+        # Explicitly assert DTR/RTS: required by CDC-ACM USB consoles (Cisco Mini-B)
+        # to wake the internal UART bridge and switch media between RJ45 <-> USB.
         try:
             ser.dtr = True
             ser.rts = True
@@ -527,7 +527,7 @@ class SerialConsoleManager:
 
     @staticmethod
     def _read_signals(ser: Any) -> Dict[str, bool]:
-        """Lee señales de control RS-232 (DSR, CTS, CD) de forma segura."""
+        """Safely reads RS-232 control signals (DSR, CTS, CD)."""
         signals: Dict[str, bool] = {}
         for attr in ("dsr", "cts", "cd"):
             try:
@@ -546,8 +546,8 @@ class SerialConsoleManager:
         max_total_s: float = 2.6,
     ) -> bytes:
         """
-        Lee todos los datos disponibles del buffer serial drenando banners largos
-        (ej. MOTD ASCII a 9600 bps) hasta observar un periodo real de silencio.
+        Reads all available data from the serial buffer, draining long banners
+        (e.g., ASCII MOTD at 9600 bps) until a genuine silence window elapses.
         """
         if idle_gap_s is None:
             idle_gap_s = 0.04 if self._serial_factory is not None else 0.35
@@ -597,10 +597,10 @@ class SerialConsoleManager:
         baudrates: Sequence[int],
         progress_cb: Optional[Callable[[str, float], None]] = None,
     ) -> SerialProbeResult:
-        """Construye un resultado de sondeo realista para modo simulación."""
+        """Builds a realistic probe result for simulation mode."""
         scenario = (os.getenv("REI_MOCK_SERIAL_SCENARIO") or "cisco_priv").strip().lower()
         if progress_cb:
-            progress_cb(f"Probando {baudrates[0] if baudrates else 9600} bps...", 0.20)
+            progress_cb(f"Trying {baudrates[0] if baudrates else 9600} bps", 0.20)
         time.sleep(0.15)
 
         if scenario == "no_response":
@@ -609,7 +609,7 @@ class SerialConsoleManager:
                 baudrate=baudrates[0] if baudrates else 9600,
                 prompt_state=ConsolePromptState.NO_RESPONSE,
                 signals={"dsr": False, "cts": False},
-                error="Sin respuesta del switch en consola serial.",
+                error="No response from switch on serial console.",
             )
 
         if scenario == "cisco_login":
@@ -665,15 +665,15 @@ class SerialConsoleManager:
             )
 
         if scenario == "hpe_aruba":
-            banner = "ArubaOS-Switch 2930F\nARUBA-2930F-PISO1#"
+            banner = "ArubaOS-Switch 2930F\nARUBA-2930F-FL1#"
             return SerialProbeResult(
                 port=port,
                 baudrate=9600,
                 prompt_state=ConsolePromptState.PRIV_EXEC,
                 banner_text=banner,
-                prompt_line="ARUBA-2930F-PISO1#",
+                prompt_line="ARUBA-2930F-FL1#",
                 detected_vendor="hp_procurve",
-                hostname_hint="ARUBA-2930F-PISO1",
+                hostname_hint="ARUBA-2930F-FL1",
                 signals={"dsr": True, "cts": True},
             )
 
@@ -703,7 +703,7 @@ class SerialConsoleManager:
                 signals={"dsr": True, "cts": True},
             )
 
-        # Escenario por defecto: Catalyst 2960-S PoE 10G en modo privilegiado
+        # Default scenario: Catalyst 2960-S PoE 10G in privileged mode
         banner = (
             "Cisco Catalyst 2960-S Series PoE 10G\n"
             "con0 is now available\n\n"
@@ -727,9 +727,8 @@ class SerialConsoleManager:
         progress_cb: Optional[Callable[[str, float], None]] = None,
     ) -> SerialProbeResult:
         """
-        Ejecuta Fase 1 sobre un puerto específico: prueba cada baudrate en orden
-        enviando únicamente '\\r\\n' (sin comandos ni contraseñas) hasta recibir
-        una respuesta ASCII legible.
+        Runs Phase 1 on a specific port: tests each baudrate in order by sending
+        only CR (no commands or passwords) until legible ASCII text is received.
         """
         rates = tuple(baudrates) if baudrates else self.baudrates
         if not rates:
@@ -744,7 +743,7 @@ class SerialConsoleManager:
         for idx, baud in enumerate(rates):
             if progress_cb:
                 pct = 0.12 + (0.18 * idx / max(1, len(rates)))
-                progress_cb(f"Probando {baud} bps...", pct)
+                progress_cb(f"Trying {baud} bps", pct)
 
             ser = None
             try:
@@ -759,15 +758,15 @@ class SerialConsoleManager:
                 except (OSError, SerialException):
                     pass
 
-                # Enviar CR simple (\r) para despertar consola de forma pasiva (estándar Cisco/IOS).
-                # Si la consola está muda (ej. congelada en 'Translating "..."' por DNS lookup),
-                # en el 3er intento enviamos Ctrl+Shift+6 (\x1e) + \r para liberarla sin mandar comandos.
+                # Send a plain CR (\r) to passively wake the console (standard Cisco/IOS).
+                # If the console is stuck (e.g. frozen on 'Translating "..."' DNS lookup),
+                # on the 3rd attempt send Ctrl+Shift+6 (\x1e) + \r to abort without sending commands.
                 raw_acc = b""
                 saw_garbled = False
                 for attempt in range(3):
                     if attempt == 2:
                         if saw_garbled:
-                            # Bytes corruptos confirman baudrate incorrecto: cambiar de velocidad ya
+                            # Corrupted bytes confirm wrong baudrate: switch speed immediately
                             break
                         ser.write(b"\x1e\r")
                     else:
@@ -786,11 +785,11 @@ class SerialConsoleManager:
                         time.sleep(0.25)
 
                 if not is_legible_ascii(raw_acc):
-                    # En consolas USB nativas de Cisco (05a6:0009), si 9600 no devolvió
-                    # ni siquiera ruido binario, el switch probablemente aún está arrancando;
-                    # evitar inyectar tramas a 115200/38400 que disparen DNS lookup en IOS.
+                    # On native Cisco USB consoles (05a6:0009), if 9600 returned not even
+                    # binary noise, the switch is likely still booting; avoid injecting frames
+                    # at 115200/38400 that could trigger an IOS DNS lookup.
                     if port.vid == 0x05A6 and baud == 9600 and not saw_garbled:
-                        last_error = "Sin respuesta en consola Cisco (9600 bps). Verifique si el switch termino de iniciar."
+                        last_error = "No response on Cisco console (9600 bps). Verify switch finished booting."
                         break
                     continue
 
@@ -798,7 +797,7 @@ class SerialConsoleManager:
                 state, prompt_line = classify_prompt_state(text)
                 handled_dialog = False
 
-                # Si la consola estaba trabada en DNS lookup ('Translating "..."'), abortar con Ctrl+Shift+6
+                # If console was stuck in DNS lookup ('Translating "..."'), abort with Ctrl+Shift+6
                 if state == ConsolePromptState.UNKNOWN_PROMPT and _TRANSLATING_RE.search(text):
                     ser.write(b"\x1e\r")
                     if hasattr(ser, "flush"):
@@ -808,8 +807,8 @@ class SerialConsoleManager:
                         text = f"{text}\n{clean_console_text(extra_abort)}".strip()
                         state, prompt_line = classify_prompt_state(text)
 
-                # Si recibimos texto sin prompt definido (ej. banner largo o fin de arranque),
-                # enviar un CR adicional para revelar el prompt real
+                # If text arrived without a recognized prompt (e.g. long banner or boot tail),
+                # send one more CR to reveal the active prompt
                 if state == ConsolePromptState.UNKNOWN_PROMPT:
                     ser.write(b"\r")
                     if hasattr(ser, "flush"):
@@ -819,7 +818,7 @@ class SerialConsoleManager:
                         text = f"{text}\n{clean_console_text(extra_prompt)}".strip()
                         state, prompt_line = classify_prompt_state(text)
 
-                # Si pide "Press RETURN to get started", dar un respiro y enviar CR simple
+                # If prompted with "Press RETURN to get started", pause briefly and send plain CR
                 if state == ConsolePromptState.PRESS_RETURN:
                     if self._serial_factory is None:
                         time.sleep(0.35)
@@ -835,7 +834,7 @@ class SerialConsoleManager:
                         text = f"{text}\n{clean_console_text(extra)}".strip()
                         state, prompt_line = classify_prompt_state(text)
 
-                # Si aparece el asistente inicial de fábrica ([yes/no]), responder 'no'
+                # If the factory setup wizard appears ([yes/no]), decline with 'no'
                 if state == ConsolePromptState.INITIAL_CONFIG_DIALOG:
                     ser.write(b"no\r")
                     if hasattr(ser, "flush"):
@@ -854,15 +853,15 @@ class SerialConsoleManager:
 
                 vendor = detect_vendor_passive(text, prompt_line)
                 if vendor is None:
-                    # Pista pasiva desde el descriptor USB (ej. "Cisco USB Console" en Mini-B)
+                    # Passive hint from USB descriptor (e.g. "Cisco USB Console" on Mini-B)
                     usb_meta = f"{port.manufacturer} {port.description}".strip()
                     if usb_meta:
                         vendor = detect_vendor_passive(usb_meta, "")
                 hostname_hint = extract_hostname_hint(prompt_line)
 
                 logger.info(
-                    f"Consola detectada en {port.device} @ {baud} bps "
-                    f"(estado={state.value}, marca={vendor or 'desconocida'}, host={hostname_hint or 'N/D'})"
+                    f"Console detected on {port.device} @ {baud} bps "
+                    f"(state={state.value}, vendor={vendor or 'unknown'}, host={hostname_hint or 'N/A'})"
                 )
 
                 return SerialProbeResult(
@@ -878,12 +877,12 @@ class SerialConsoleManager:
                 )
 
             except PermissionError:
-                last_error = f"Sin permisos en {port.device}"
-                logger.error(f"Permiso denegado al abrir {port.device}")
+                last_error = f"Permission denied on {port.device}"
+                logger.error(f"Permission denied opening {port.device}")
                 break
             except (OSError, SerialException, RuntimeError) as ex:
                 last_error = str(ex)
-                logger.warning(f"Error probando {port.device} a {baud} bps: {ex}")
+                logger.warning(f"Error probing {port.device} at {baud} bps: {ex}")
             finally:
                 if ser is not None:
                     try:
@@ -896,7 +895,7 @@ class SerialConsoleManager:
             baudrate=rates[0],
             prompt_state=ConsolePromptState.NO_RESPONSE,
             signals=last_signals,
-            error=last_error or "Sin respuesta en consola serial.",
+            error=last_error or "No response on serial console.",
         )
 
     def auto_probe(
@@ -905,18 +904,18 @@ class SerialConsoleManager:
         progress_cb: Optional[Callable[[str, float], None]] = None,
     ) -> SerialProbeResult:
         """
-        Descubre puertos seriales disponibles y ejecuta detección pasiva sobre
-        cada uno en orden de prioridad hasta encontrar un switch que responda.
+        Discovers available serial ports and runs passive detection on each
+        in priority order until a responsive switch is found.
         """
         if progress_cb:
-            progress_cb("Buscando cable serial...", 0.08)
+            progress_cb("Finding serial...", 0.08)
 
         ports = self.list_console_ports()
         if not ports:
             return SerialProbeResult(
                 port=None,
                 prompt_state=ConsolePromptState.NO_RESPONSE,
-                error="No se detecto cable consola USB (/dev/ttyUSB* o /dev/ttyACM*).",
+                error="No USB console cable detected (/dev/ttyUSB* or /dev/ttyACM*).",
             )
 
         last_result: Optional[SerialProbeResult] = None
@@ -929,5 +928,5 @@ class SerialConsoleManager:
         return last_result or SerialProbeResult(
             port=ports[0],
             prompt_state=ConsolePromptState.NO_RESPONSE,
-            error="El switch no respondio en los baudrates probados.",
+            error="Switch did not respond at any tested baudrate.",
         )

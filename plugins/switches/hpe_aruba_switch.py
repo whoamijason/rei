@@ -1,9 +1,9 @@
 """
-REI - Perfil de Diagnóstico HPE ArubaOS-Switch / ProCurve (plugins/switches/hpe_aruba_switch.py)
+REI - HPE ArubaOS-Switch / ProCurve Diagnostic Profile (plugins/switches/hpe_aruba_switch.py)
 
-Soporte multi-categoría de solo lectura para switches HPE ArubaOS-Switch / HP ProCurve
-(series 2530, 2540, 2920, 2930F/M, 3810M, 5400R).
-Usa desactivación de paginación `no page` y baudrate preferido 9600 8-N-1.
+Read-only multi-category support for HPE ArubaOS-Switch / HP ProCurve switches
+(2530, 2540, 2920, 2930F/M, 3810M, 5400R series).
+Uses `no page` pagination disable and preferred 9600 8-N-1 baudrate.
 """
 
 from collections import defaultdict
@@ -32,7 +32,7 @@ _ARUBA_SW_CLI_ERROR_TOKENS: Final[Tuple[str, ...]] = (
     "command authorization failed",
     "module not present",
     "poe is not supported",
-    "[error ejecutando",
+    "[error executing",
 )
 
 _IFACE_BRIEF_RE = re.compile(
@@ -67,7 +67,7 @@ _ARUBA_SW_IDENTITY_COMMANDS: Tuple[SwitchCommand, ...] = (
     SwitchCommand(
         "version",
         "show system",
-        "Leyendo sistema ArubaOS...",
+        "Reading ArubaOS info...",
         timeout_seconds=18.0,
         fallback_commands=("show version",),
     ),
@@ -75,18 +75,18 @@ _ARUBA_SW_IDENTITY_COMMANDS: Tuple[SwitchCommand, ...] = (
 
 _ARUBA_SW_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
     SwitchCategory.GENERAL.value: (
-        SwitchCommand("env", "show system power-supply", "Revisando PSU/sensores...", timeout_seconds=15.0, optional=True),
-        SwitchCommand("cpu", "show cpu", "Consultando CPU...", timeout_seconds=12.0, optional=True),
-        SwitchCommand("poe", "show power-over-ethernet brief", "Revisando estado PoE...", timeout_seconds=20.0, optional=True),
-        SwitchCommand("interfaces_status", "show interfaces brief", "Leyendo interfaces...", timeout_seconds=22.0),
-        SwitchCommand("ip_int_brief", "show ip", "Revisando IP gestion...", timeout_seconds=15.0, optional=True),
-        SwitchCommand("vlans", "show vlans", "Leyendo VLANs...", timeout_seconds=18.0),
-        SwitchCommand("stp", "show spanning-tree", "Revisando Spanning-Tree...", timeout_seconds=18.0, optional=True, max_lines=120),
-        SwitchCommand("lldp", "show lldp info remote-device", "Buscando vecinos LLDP...", timeout_seconds=15.0, optional=True),
+        SwitchCommand("env", "show system power-supply", "Checking PSU/sensors...", timeout_seconds=15.0, optional=True),
+        SwitchCommand("cpu", "show cpu", "Checking CPU...", timeout_seconds=12.0, optional=True),
+        SwitchCommand("poe", "show power-over-ethernet brief", "Checking PoE status...", timeout_seconds=20.0, optional=True),
+        SwitchCommand("interfaces_status", "show interfaces brief", "Reading interfaces...", timeout_seconds=22.0),
+        SwitchCommand("ip_int_brief", "show ip", "Checking mgmt IP...", timeout_seconds=15.0, optional=True),
+        SwitchCommand("vlans", "show vlans", "Reading VLANs...", timeout_seconds=18.0),
+        SwitchCommand("stp", "show spanning-tree", "Checking Spanning-Tree...", timeout_seconds=18.0, optional=True, max_lines=120),
+        SwitchCommand("lldp", "show lldp info remote-device", "Finding LLDP peers...", timeout_seconds=15.0, optional=True),
         SwitchCommand(
             "logging",
             "show logging -r",
-            "Revisando eventos log...",
+            "Checking log events...",
             requires_privileged=True,
             timeout_seconds=20.0,
             fallback_commands=("show logging",),
@@ -95,52 +95,52 @@ _ARUBA_SW_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         ),
     ),
     SwitchCategory.VLANS_TRUNKS.value: (
-        SwitchCommand("vlans", "show vlans", "Leyendo tabla VLAN...", timeout_seconds=18.0),
-        SwitchCommand("trunks", "show trunks", "Revisando trunks/LAG...", timeout_seconds=15.0, optional=True),
-        SwitchCommand("interfaces_status", "show interfaces brief", "Revisando puertos...", timeout_seconds=20.0),
+        SwitchCommand("vlans", "show vlans", "Reading VLAN table...", timeout_seconds=18.0),
+        SwitchCommand("trunks", "show trunks", "Checking trunks/LAG...", timeout_seconds=15.0, optional=True),
+        SwitchCommand("interfaces_status", "show interfaces brief", "Checking ports...", timeout_seconds=20.0),
     ),
     SwitchCategory.MAC_TABLE.value: (
-        SwitchCommand("mac_dynamic", "show mac-address", "Leyendo tabla MAC...", timeout_seconds=25.0, max_lines=350, max_output_bytes=36864),
-        SwitchCommand("port_security", "show port-security", "Auditando Port-Security...", timeout_seconds=15.0, optional=True),
-        SwitchCommand("interfaces_status", "show interfaces brief", "Revisando puertos...", timeout_seconds=20.0, optional=True),
+        SwitchCommand("mac_dynamic", "show mac-address", "Reading MAC table...", timeout_seconds=25.0, max_lines=350, max_output_bytes=36864),
+        SwitchCommand("port_security", "show port-security", "Auditing Port-Security...", timeout_seconds=15.0, optional=True),
+        SwitchCommand("interfaces_status", "show interfaces brief", "Checking ports...", timeout_seconds=20.0, optional=True),
     ),
     SwitchCategory.STP.value: (
-        SwitchCommand("stp", "show spanning-tree", "Leyendo Spanning-Tree...", timeout_seconds=20.0, max_lines=160),
-        SwitchCommand("loop_protect", "show loop-protect", "Revisando Loop-Protect...", timeout_seconds=15.0, optional=True),
-        SwitchCommand("logging", "show logging -r", "Revisando logs STP...", requires_privileged=True, timeout_seconds=18.0, optional=True, max_lines=100),
+        SwitchCommand("stp", "show spanning-tree", "Reading Spanning-Tree...", timeout_seconds=20.0, max_lines=160),
+        SwitchCommand("loop_protect", "show loop-protect", "Checking Loop-Protect...", timeout_seconds=15.0, optional=True),
+        SwitchCommand("logging", "show logging -r", "Checking STP logs...", requires_privileged=True, timeout_seconds=18.0, optional=True, max_lines=100),
     ),
     SwitchCategory.INTERFACES.value: (
-        SwitchCommand("interfaces_status", "show interfaces brief", "Leyendo estado puertos...", timeout_seconds=22.0),
-        SwitchCommand("interface_errors", "show interfaces counters", "Analizando contadores...", timeout_seconds=22.0, optional=True, max_lines=200),
-        SwitchCommand("etherchannel", "show lacp", "Auditando LACP/Trunks...", timeout_seconds=15.0, optional=True, fallback_commands=("show trunks",)),
+        SwitchCommand("interfaces_status", "show interfaces brief", "Reading port status...", timeout_seconds=22.0),
+        SwitchCommand("interface_errors", "show interfaces counters", "Analyzing counters...", timeout_seconds=22.0, optional=True, max_lines=200),
+        SwitchCommand("etherchannel", "show lacp", "Auditing LACP/Trunks...", timeout_seconds=15.0, optional=True, fallback_commands=("show trunks",)),
         SwitchCommand(
             "transceivers",
             "show interfaces transceiver detail",
-            "Midiendo optica SFP/DOM...",
+            "Reading SFP/DOM optics...",
             timeout_seconds=20.0,
             optional=True,
             fallback_commands=("show interfaces transceiver",),
             max_lines=200,
         ),
-        SwitchCommand("lldp", "show lldp info remote-device", "Buscando vecinos LLDP...", timeout_seconds=15.0, optional=True),
+        SwitchCommand("lldp", "show lldp info remote-device", "Finding LLDP peers...", timeout_seconds=15.0, optional=True),
     ),
     SwitchCategory.POE.value: (
-        SwitchCommand("poe", "show power-over-ethernet brief", "Consultando PoE...", timeout_seconds=20.0, optional=True, fallback_commands=("show power-over-ethernet",)),
-        SwitchCommand("env", "show system power-supply", "Revisando fuentes PSU...", timeout_seconds=15.0, optional=True),
+        SwitchCommand("poe", "show power-over-ethernet brief", "Checking PoE...", timeout_seconds=20.0, optional=True, fallback_commands=("show power-over-ethernet",)),
+        SwitchCommand("env", "show system power-supply", "Checking PSU units...", timeout_seconds=15.0, optional=True),
     ),
     SwitchCategory.DHCP_L3.value: (
-        SwitchCommand("ip_int_brief", "show ip", "Revisando configuracion IP...", timeout_seconds=15.0),
-        SwitchCommand("default_gw", "show ip route", "Consultando rutas L3...", timeout_seconds=15.0, optional=True, max_lines=100),
-        SwitchCommand("dhcp_snooping", "show dhcp-snooping", "Auditando DHCP Snooping...", timeout_seconds=15.0, optional=True),
-        SwitchCommand("dhcp_snoop_stats", "show dhcp-snooping stats", "Contando drops DHCP...", timeout_seconds=15.0, optional=True),
-        SwitchCommand("dai_stats", "show arp-protect statistics", "Auditando ARP Protect...", timeout_seconds=15.0, optional=True),
-        SwitchCommand("arp", "show arp", "Leyendo tabla ARP...", timeout_seconds=18.0, optional=True, max_lines=200),
+        SwitchCommand("ip_int_brief", "show ip", "Checking IP config...", timeout_seconds=15.0),
+        SwitchCommand("default_gw", "show ip route", "Querying L3 routes...", timeout_seconds=15.0, optional=True, max_lines=100),
+        SwitchCommand("dhcp_snooping", "show dhcp-snooping", "Auditing DHCP Snoop...", timeout_seconds=15.0, optional=True),
+        SwitchCommand("dhcp_snoop_stats", "show dhcp-snooping stats", "Counting DHCP drops...", timeout_seconds=15.0, optional=True),
+        SwitchCommand("dai_stats", "show arp-protect statistics", "Auditing ARP Protect...", timeout_seconds=15.0, optional=True),
+        SwitchCommand("arp", "show arp", "Reading ARP table...", timeout_seconds=18.0, optional=True, max_lines=200),
     ),
 }
 
 
 class HPEArubaSwitchProfile(ISwitchProfile):
-    """Perfil de solo lectura para switches HPE ArubaOS-Switch / HP ProCurve."""
+    """Read-only profile for HPE ArubaOS-Switch / HP ProCurve switches."""
 
     @property
     def vendor_id(self) -> str:
@@ -217,15 +217,15 @@ class HPEArubaSwitchProfile(ISwitchProfile):
                 if not self.is_cli_error(out):
                     return
             except (TimeoutError, OSError, RuntimeError, ValueError) as ex:
-                logger.debug(f"[hp_procurve] Error aplicando '{cmd}': {ex}")
+                logger.debug(f"[hp_procurve] Error applying '{cmd}': {ex}")
             except Exception as ex:
-                logger.debug(f"[hp_procurve] Error del driver en '{cmd}': {type(ex).__name__}: {ex}")
+                logger.debug(f"[hp_procurve] Driver error on '{cmd}': {type(ex).__name__}: {ex}")
 
     def get_mock_outputs(self, category: str = SwitchCategory.GENERAL.value) -> Dict[str, str]:
         norm = normalize_switch_category(category)
         sys_txt = (
             " Status and Counters - General System Information\n"
-            "  System Name        : ARUBA-2930F-PISO1\n"
+            "  System Name        : ARUBA-2930F-FL1\n"
             "  Software revision  : WC.16.10.0012\n"
             "  ROM Version        : WC.16.01.0007\n"
             "  Serial Number      : CN82HKW123\n"
@@ -249,8 +249,8 @@ class HPEArubaSwitchProfile(ISwitchProfile):
             "  VLAN ID Name                             | Status     Voice Jumbo\n"
             "  ------- -------------------------------- + ---------- ----- -----\n"
             "  1       DEFAULT_VLAN                     | Port-based No    No\n"
-            "  10      DATOS                            | Port-based No    No\n"
-            "  20      VOZ                              | Port-based Yes   No\n"
+            "  10      DATA                             | Port-based No    No\n"
+            "  20      VOICE                            | Port-based Yes   No\n"
         )
         if norm == SwitchCategory.VLANS_TRUNKS.value:
             return {"version": sys_txt, "vlans": vlans_txt, "trunks": "Trk1 25,26 LACP\n", "interfaces_status": ifaces_txt}
@@ -298,7 +298,7 @@ class HPEArubaSwitchProfile(ISwitchProfile):
         if norm == SwitchCategory.DHCP_L3.value:
             return {
                 "version": sys_txt,
-                "ip_int_brief": "Default Gateway : 192.168.10.1\nDATOS 192.168.10.5 255.255.255.0\n",
+                "ip_int_brief": "Default Gateway : 192.168.10.1\nDATA 192.168.10.5 255.255.255.0\n",
                 "dhcp_snooping": "DHCP Snooping : Yes\nEnabled VLANs : 10 20\nTrusted Ports : none\n",
                 "arp": "192.168.10.1 aabbcc-000100 dynamic 25\n",
             }
@@ -358,7 +358,7 @@ class HPEArubaSwitchProfile(ISwitchProfile):
 
         collector = FindingsCollector()
 
-        # CPU / Memoria desde show system o show cpu
+        # CPU / Memory from show system or show cpu
         cpu_str = (
             regex_first_group(r"CPU\s+Util\s*\(%\)[ \t]*:[ \t]*(\d+)", sys_out, re.IGNORECASE)
             or regex_first_group(r"(\d+)\s+percent\s+busy", command_outputs.get("cpu", ""), re.IGNORECASE)
@@ -367,17 +367,17 @@ class HPEArubaSwitchProfile(ISwitchProfile):
             cpu_val = int(cpu_str)
             audit["health"]["cpu"] = {"cpu_5s": cpu_val, "cpu_1m": cpu_val, "cpu_5m": cpu_val}
             if cpu_val >= 85:
-                collector.add("CRIT", "CPU", f"Carga critica de CPU ({cpu_val}%)", "Revisar con: show cpu")
+                collector.add("CRIT", "CPU", f"Critical CPU load ({cpu_val}%)", "Check with: show cpu")
             elif cpu_val >= 70:
-                collector.add("WARN", "CPU", f"Carga elevada de CPU ({cpu_val}%)", "Revisar con: show cpu")
+                collector.add("WARN", "CPU", f"High CPU load ({cpu_val}%)", "Check with: show cpu")
 
-        # PSU / Ambiente
+        # PSU / Environment
         env_out = command_outputs.get("env", "")
         if env_out:
             env_issues: List[str] = []
             if re.search(r"\b(Fault|Fail(?:ed)?|Bad)\b", env_out, re.IGNORECASE):
-                env_issues.append("Fuente PSU en falla")
-                collector.add("CRIT", "Hardware", "Falla detectada en fuente de poder (PSU)", "Ejecutar: show system power-supply")
+                env_issues.append("PSU fault")
+                collector.add("CRIT", "Hardware", "Power supply (PSU) fault detected", "Run: show system power-supply")
             audit["health"]["environment"] = {
                 "fan_status": "OK",
                 "temperature_status": "OK",
@@ -410,7 +410,7 @@ class HPEArubaSwitchProfile(ISwitchProfile):
                 audit["interfaces"]["half_duplex_ports"] = hd_ports
                 if hd_ports:
                     hd_txt = ", ".join(p["port"] for p in hd_ports[:4])
-                    collector.add("WARN", "Duplex", f"Puertos activos en half-duplex: {hd_txt}", "Verificar autonegociacion en ambos extremos")
+                    collector.add("WARN", "Duplex", f"Active ports in half-duplex: {hd_txt}", "Check auto-negotiation on both ends")
 
         # VLANs
         vlan_out = command_outputs.get("vlans", "")
@@ -453,16 +453,16 @@ class HPEArubaSwitchProfile(ISwitchProfile):
             }
             if multi:
                 mp = ", ".join(f"{p['port']} ({p['count']} MACs)" for p in multi[:3])
-                collector.add("WARN", "Tabla MAC", f"Puerto(s) con multiples MACs: {mp}", "Verificar si existe mini-switch no autorizado")
+                collector.add("WARN", "MAC Table", f"Port(s) with multiple MACs: {mp}", "Check for unauthorized mini-switch or hub")
 
         # STP + Loop-Protect
         stp_out = command_outputs.get("stp", "")
         if stp_out:
             stp_mode = regex_first_group(r"Force\s+Version[ \t]*:[ \t]*([^\r\n]+)", stp_out, re.IGNORECASE) or "RSTP"
-            audit["switching"]["stp"] = {"mode": stp_mode, "root_for": "N/D", "forwarding": 0, "blocking": 0, "active": 0}
+            audit["switching"]["stp"] = {"mode": stp_mode, "root_for": "N/A", "forwarding": 0, "blocking": 0, "active": 0}
         lp_out = command_outputs.get("loop_protect", "")
         if lp_out and re.search(r"Loop\s+Detected\s*:\s*Yes", lp_out, re.IGNORECASE):
-            collector.add("CRIT", "Loop-Protect", "Bucle L2 detectado por Aruba Loop-Protect", "Revisar puertos afectados con: show loop-protect")
+            collector.add("CRIT", "Loop-Protect", "L2 loop detected by Aruba Loop-Protect", "Check affected ports with: show loop-protect")
 
         # LACP
         lacp_out = command_outputs.get("etherchannel", "")
@@ -487,7 +487,7 @@ class HPEArubaSwitchProfile(ISwitchProfile):
             audit["interfaces"]["lag"] = lag
             deg = [ch for ch in lag if ch["degraded"]]
             if deg:
-                collector.add("WARN", "EtherChannel / LACP", f"{len(deg)} trunk(s) LACP degradado(s)", "Verificar con: show lacp")
+                collector.add("WARN", "EtherChannel / LACP", f"{len(deg)} degraded LACP trunk(s)", "Check with: show lacp")
 
         # PoE
         poe_out = command_outputs.get("poe", "")
@@ -524,11 +524,11 @@ class HPEArubaSwitchProfile(ISwitchProfile):
                 }
                 if faulty:
                     fp = ", ".join(p["port"] for p in faulty[:4])
-                    collector.add("CRIT", "PoE", f"Falla PoE en puerto(s): {fp}", "Ejecutar: show power-over-ethernet <puerto>")
+                    collector.add("CRIT", "PoE", f"PoE fault on port(s): {fp}", "Run: show power-over-ethernet <port>")
                 elif pct is not None and pct >= 85.0:
-                    collector.add("WARN", "PoE", f"Presupuesto PoE elevado ({pct}%)", "Revisar con: show power-over-ethernet brief")
+                    collector.add("WARN", "PoE", f"High PoE budget usage ({pct}%)", "Check with: show power-over-ethernet brief")
 
-        # LLDP vecinos
+        # LLDP neighbors
         lldp_out = command_outputs.get("lldp", "")
         if lldp_out:
             nbs = []
@@ -571,8 +571,8 @@ class HPEArubaSwitchProfile(ISwitchProfile):
                 collector.add(
                     "CRIT",
                     "DHCP Snooping",
-                    "DHCP Snooping activo sin puertos trusted en ArubaOS-Switch",
-                    "Configurar 'dhcp-snooping trust' en el puerto uplink hacia el servidor DHCP",
+                    "DHCP Snooping active with no trusted ports on ArubaOS-Switch",
+                    "Configure 'dhcp-snooping trust' on the uplink port toward the DHCP server",
                 )
 
         audit["findings"] = collector.to_list()
@@ -584,23 +584,23 @@ class HPEArubaSwitchProfile(ISwitchProfile):
             f"Host: {hostname[:15]}",
             f"Mod:  {model[:15]}",
             f"Cat:  {norm_cat[:14]}",
-            f"Alertas: {len(collector)}",
+            f"Alerts: {len(collector)}",
         ]
         detail_pages = [
             {
-                "title": "CONSOLA SERIAL",
+                "title": "SERIAL CONSOLE",
                 "hero": {"tag": "SW", "value": hostname[:14]},
                 "rows": [
-                    {"label": "Marca", "value": "HPE ARUBA-OS"},
-                    {"label": "Puerto", "value": f"{port_dev.replace('/dev/', '')} {baudrate}"},
-                    {"label": "Alert", "value": str(len(collector))},
+                    {"label": "Vendor", "value": "HPE ARUBA-OS"},
+                    {"label": "Port", "value": f"{port_dev.replace('/dev/', '')} {baudrate}"},
+                    {"label": "Alerts", "value": str(len(collector))},
                 ],
             }
         ]
         summary = (
-            f"{hostname}: {len(collector)} alerta(s) ArubaOS"
+            f"{hostname}: {len(collector)} ArubaOS alert(s)"
             if len(collector) > 0
-            else f"{hostname}: Switch ArubaOS nominal"
+            else f"{hostname}: ArubaOS switch nominal"
         )
         return SwitchAuditOutcome(
             vendor_id=self.vendor_id,

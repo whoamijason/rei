@@ -39,7 +39,7 @@ logger = logging.getLogger("REI.Core.Plugins")
 
 
 class IPAddressPlugin(IDiagnosticPlugin):
-    """Diagnostica y estructura las direcciones IPv4 activas y el estado de interfaces."""
+    """Diagnoses and structures active IPv4 addresses and network interface states."""
 
     @property
     def id(self) -> str:
@@ -47,7 +47,7 @@ class IPAddressPlugin(IDiagnosticPlugin):
 
     @property
     def name(self) -> str:
-        return "VER DIRECCION IP"
+        return "VIEW IP ADDRESS"
 
     @property
     def category(self) -> str:
@@ -55,7 +55,7 @@ class IPAddressPlugin(IDiagnosticPlugin):
 
     @staticmethod
     def _detect_primary_ip() -> Optional[str]:
-        """Detecta la IPv4 de salida principal sin transmitir trafico real."""
+        """Detect the primary outbound IPv4 address without sending real traffic."""
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
                 s.settimeout(1.0)
@@ -69,7 +69,7 @@ class IPAddressPlugin(IDiagnosticPlugin):
 
     @staticmethod
     def _read_operstate(iface: str) -> str:
-        """Lee el estado operativo de una interfaz en /sys/class/net."""
+        """Read an interface operational state from /sys/class/net."""
         state_path = os.path.join("/sys/class/net", iface, "operstate")
         try:
             with open(state_path, "r", encoding="utf-8") as fh:
@@ -78,7 +78,7 @@ class IPAddressPlugin(IDiagnosticPlugin):
             return "UNKNOWN"
 
     def _collect_interfaces(self) -> List[Dict[str, Any]]:
-        """Recolecta interfaces reales (o simuladas en DRY-RUN) ordenadas por prioridad."""
+        """Collect real (or DRY-RUN mocked) interfaces ordered by priority."""
         if os.getenv("REI_DRY_RUN") == "1" or os.getenv("REI_MOCK_WIFI") == "1":
             return [
                 {"name": "wlan0", "ip": "192.168.1.100", "state": "UP", "is_up": True},
@@ -105,7 +105,7 @@ class IPAddressPlugin(IDiagnosticPlugin):
                             ip_only = parts[3].split("/", 1)[0]
                             iface_ips.setdefault(iface_name, ip_only)
             except (OSError, subprocess.SubprocessError) as ex:
-                logger.debug(f"No se pudo consultar 'ip -4 addr': {ex}")
+                logger.debug(f"Could not query 'ip -4 addr': {ex}")
 
         candidates: List[str] = list(iface_ips.keys())
         if os.path.isdir("/sys/class/net"):
@@ -156,26 +156,26 @@ class IPAddressPlugin(IDiagnosticPlugin):
         if active_ifaces:
             link_summary = ", ".join(str(item["name"]) for item in active_ifaces[:3])
         else:
-            link_summary = "Sin enlace"
+            link_summary = "No link"
 
         details: List[str] = [
-            f"IPv4: {primary_ip or 'Sin IP'}",
+            f"IPv4: {primary_ip or 'No IP'}",
             f"Host: {hostname[:16]}",
         ]
         for item in interfaces[:4]:
-            ip_label = item["ip"] if item["ip"] else "Sin IP"
+            ip_label = item["ip"] if item["ip"] else "No IP"
             details.append(f"{item['name']}: {item['state']} ({ip_label})")
 
         detail_pages: List[Dict[str, Any]] = [
             {
-                "title": "DIRECCION IP",
+                "title": "IP ADDRESS",
                 "hero": {
                     "tag": "IP",
-                    "value": primary_ip or "Sin conexion",
+                    "value": primary_ip or "Disconnected",
                 },
                 "rows": [
                     {"label": "Host", "value": hostname},
-                    {"label": "Enlace", "value": link_summary},
+                    {"label": "Link", "value": link_summary},
                 ],
             }
         ]
@@ -188,7 +188,7 @@ class IPAddressPlugin(IDiagnosticPlugin):
                     "entities": [
                         {
                             "title": str(item["name"]),
-                            "subtitle": str(item["ip"] or "Sin direccion IPv4"),
+                            "subtitle": str(item["ip"] or "No IPv4 address"),
                             "badge": str(item["state"]),
                             "status_active": bool(item["is_up"]),
                         }
@@ -201,7 +201,7 @@ class IPAddressPlugin(IDiagnosticPlugin):
             plugin_name=self.name,
             status=DiagnosticStatus.SUCCESS,
             overall_status=Severity.OK if has_ip else Severity.WARNING,
-            summary="Interfaces Activas" if has_ip else "Sin IPv4 Activa",
+            summary="Active Interfaces" if has_ip else "No Active IPv4",
             details=details,
             metrics={
                 "primary_ip": primary_ip or "",
@@ -225,7 +225,7 @@ class WiFiScanPlugin(IDiagnosticPlugin):
 
     @property
     def name(self) -> str:
-        return "ESCANEAR WI-FI"
+        return "SCAN WI-FI"
 
     @property
     def category(self) -> str:
@@ -241,11 +241,11 @@ class WiFiScanPlugin(IDiagnosticPlugin):
             networks = self._mgr.scan_networks()
 
         if scan_error_code != WiFiErrorCode.NONE and not networks:
-            err_lines = wrap_oled_lines([scan_error or "Error al escanear", "Revise radio Wi-Fi"], max_chars=19)
+            err_lines = wrap_oled_lines([scan_error or "Scan error", "Check Wi-Fi radio"], max_chars=19)
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.FAILED,
-                summary=sanitize_oled_text(scan_error or "Error al escanear"),
+                summary=sanitize_oled_text(scan_error or "Scan error"),
                 details=err_lines,
                 metrics={
                     "count": 0,
@@ -260,7 +260,7 @@ class WiFiScanPlugin(IDiagnosticPlugin):
             if net.in_use:
                 badge = "[*]"
             elif getattr(net, "is_saved", False):
-                badge = "[G]"
+                badge = "[S]"
             elif net.is_secured:
                 badge = "[L]"
             else:
@@ -268,12 +268,12 @@ class WiFiScanPlugin(IDiagnosticPlugin):
             details.append(f"{badge} {shorten_oled_label(net.ssid, 11):<11} {net.signal_pct}%")
 
         if not details:
-            details = ["No se encontraron", "redes Wi-Fi."]
+            details = ["No Wi-Fi networks", "were found."]
 
         return DiagnosticResult(
             plugin_name=self.name,
             status=DiagnosticStatus.SUCCESS,
-            summary=f"{len(networks)} Redes Detectadas",
+            summary=f"{len(networks)} Networks Found",
             details=details,
             metrics={
                 "count": len(networks),
@@ -309,7 +309,7 @@ class WiFiConnectPlugin(IDiagnosticPlugin):
 
     @property
     def name(self) -> str:
-        return "CONECTAR WI-FI"
+        return "CONNECT WI-FI"
 
     @property
     def category(self) -> str:
@@ -329,8 +329,8 @@ class WiFiConnectPlugin(IDiagnosticPlugin):
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.FAILED,
-                summary="SSID vacio",
-                details=["SSID no valido", "Seleccione una red"],
+                summary="Empty SSID",
+                details=["Invalid SSID", "Select a network"],
                 metrics={"success": False, "ssid": "", "error_code": WiFiErrorCode.NO_NETWORK_FOUND.value},
             )
 
@@ -351,32 +351,32 @@ class WiFiConnectPlugin(IDiagnosticPlugin):
         short_ssid = shorten_oled_label(ssid, 14)
 
         if success:
-            ip_addr = sanitize_oled_text(details_dict.get("ip_address", "Asignada"))
+            ip_addr = sanitize_oled_text(details_dict.get("ip_address", "Assigned"))
             already_conn = bool(details_dict.get("already_connected"))
             lines = [
-                f"Red: {short_ssid}",
+                f"Net: {short_ssid}",
                 f"IP:  {shorten_oled_label(ip_addr, 14)}",
             ]
             if already_conn:
-                lines.append("Ya estaba activa")
+                lines.append("Already active")
             elif details_dict.get("signal"):
-                lines.append(f"Senal: {shorten_oled_label(details_dict['signal'], 12)}")
+                lines.append(f"Signal: {shorten_oled_label(details_dict['signal'], 11)}")
             elif details_dict.get("gateway"):
                 lines.append(f"GW:  {shorten_oled_label(details_dict['gateway'], 14)}")
             else:
-                lines.append("Conexion activa OK")
+                lines.append("Connection active OK")
 
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.SUCCESS,
-                summary=sanitize_oled_text("Ya conectada" if already_conn else f"Conectado a {ssid}"),
+                summary=sanitize_oled_text("Already connected" if already_conn else f"Connected to {ssid}"),
                 details=wrap_oled_lines(lines, max_chars=19),
                 metrics={"success": True, "ssid": ssid, **details_dict},
             )
 
-        short_msg = sanitize_oled_text(message or "Error de conexion")
+        short_msg = sanitize_oled_text(message or "Connection error")
         reason = sanitize_oled_text(details_dict.get("reason", ""))
-        raw_lines = [short_msg, f"Red: {short_ssid}"]
+        raw_lines = [short_msg, f"Net: {short_ssid}"]
         if reason and reason.lower() != short_msg.lower():
             raw_lines.append(reason)
 
@@ -402,7 +402,7 @@ class WiFiSavedListPlugin(IDiagnosticPlugin):
 
     @property
     def name(self) -> str:
-        return "REDES GUARDADAS"
+        return "SAVED NETWORKS"
 
     @property
     def category(self) -> str:
@@ -412,15 +412,15 @@ class WiFiSavedListPlugin(IDiagnosticPlugin):
         profiles = self._mgr.list_saved_profiles(include_scan=include_scan)
         details: List[str] = []
         for prof in profiles[:8]:
-            badge = "[*]" if prof.in_use else ("[R]" if prof.in_range else "[G]")
+            badge = "[*]" if prof.in_use else ("[R]" if prof.in_range else "[S]")
             details.append(f"{badge} {shorten_oled_label(prof.ssid, 15)}")
         if not details:
-            details = ["Sin redes guardadas"]
+            details = ["No saved networks"]
 
         return DiagnosticResult(
             plugin_name=self.name,
             status=DiagnosticStatus.SUCCESS,
-            summary=f"{len(profiles)} Guardadas",
+            summary=f"{len(profiles)} Saved",
             details=wrap_oled_lines(details, max_chars=19),
             metrics={
                 "count": len(profiles),
@@ -453,7 +453,7 @@ class WiFiDisconnectPlugin(IDiagnosticPlugin):
 
     @property
     def name(self) -> str:
-        return "DESCONECTAR WI-FI"
+        return "DISCONNECT WI-FI"
 
     @property
     def category(self) -> str:
@@ -468,16 +468,16 @@ class WiFiDisconnectPlugin(IDiagnosticPlugin):
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.SUCCESS,
-                summary="Desconectado",
-                details=wrap_oled_lines(["Desconectado OK", f"Red: {short_target}"], max_chars=19),
+                summary="Disconnected",
+                details=wrap_oled_lines(["Disconnected OK", f"Net: {short_target}"], max_chars=19),
                 metrics={"success": True, **details_dict},
             )
-        short_msg = sanitize_oled_text(message or "Error al desconectar")
+        short_msg = sanitize_oled_text(message or "Disconnect error")
         return DiagnosticResult(
             plugin_name=self.name,
             status=DiagnosticStatus.FAILED,
             summary=shorten_oled_label(short_msg, 19),
-            details=wrap_oled_lines([short_msg, f"Red: {short_target}"], max_chars=19),
+            details=wrap_oled_lines([short_msg, f"Net: {short_target}"], max_chars=19),
             metrics={"success": False, "error": short_msg, **details_dict},
         )
 
@@ -494,7 +494,7 @@ class WiFiForgetPlugin(IDiagnosticPlugin):
 
     @property
     def name(self) -> str:
-        return "OLVIDAR RED WI-FI"
+        return "FORGET WI-FI"
 
     @property
     def category(self) -> str:
@@ -505,8 +505,8 @@ class WiFiForgetPlugin(IDiagnosticPlugin):
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.FAILED,
-                summary="SSID vacio",
-                details=["Perfil no valido"],
+                summary="Empty SSID",
+                details=["Invalid profile"],
                 metrics={"success": False},
             )
         success, message, details_dict = self._mgr.forget_network(ssid=ssid, profile_id=profile_id)
@@ -515,16 +515,16 @@ class WiFiForgetPlugin(IDiagnosticPlugin):
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.SUCCESS,
-                summary="Red olvidada",
-                details=wrap_oled_lines(["Red olvidada OK", f"Red: {short_target}"], max_chars=19),
+                summary="Network forgotten",
+                details=wrap_oled_lines(["Network forgotten", f"Net: {short_target}"], max_chars=19),
                 metrics={"success": True, "ssid": ssid, **details_dict},
             )
-        short_msg = sanitize_oled_text(message or "Error al olvidar")
+        short_msg = sanitize_oled_text(message or "Error forgetting net")
         return DiagnosticResult(
             plugin_name=self.name,
             status=DiagnosticStatus.FAILED,
             summary=shorten_oled_label(short_msg, 19),
-            details=wrap_oled_lines([short_msg, f"Red: {short_target}"], max_chars=19),
+            details=wrap_oled_lines([short_msg, f"Net: {short_target}"], max_chars=19),
             metrics={"success": False, "ssid": ssid, "error": short_msg, **details_dict},
         )
 
@@ -541,7 +541,7 @@ class BatteryStatusPlugin(IDiagnosticPlugin):
 
     @property
     def name(self) -> str:
-        return "ESTADO BATERIA"
+        return "BATTERY STATUS"
 
     @property
     def category(self) -> str:
@@ -584,7 +584,7 @@ class SystemStatusPlugin(IDiagnosticPlugin):
 
     @property
     def name(self) -> str:
-        return "ESTADO SISTEMA"
+        return "SYSTEM STATUS"
 
     @property
     def category(self) -> str:
@@ -592,7 +592,7 @@ class SystemStatusPlugin(IDiagnosticPlugin):
 
     @staticmethod
     def _read_ram_usage() -> Tuple[int, int, int]:
-        """Lee RAM total y en uso desde /proc/meminfo en MB y porcentaje."""
+        """Read total and used RAM from /proc/meminfo in MB and percentage."""
         try:
             if os.path.exists("/proc/meminfo"):
                 mem_total_kb = 0
@@ -615,7 +615,7 @@ class SystemStatusPlugin(IDiagnosticPlugin):
 
     @staticmethod
     def _read_uptime() -> str:
-        """Lee el tiempo encendido desde /proc/uptime en formato compacto."""
+        """Read system uptime from /proc/uptime in compact format."""
         try:
             if os.path.exists("/proc/uptime"):
                 with open("/proc/uptime", "r", encoding="utf-8") as f:
@@ -656,8 +656,8 @@ class SystemStatusPlugin(IDiagnosticPlugin):
         overall = Severity.WARNING if (temp_c >= 75.0 or ram_pct >= 90) else Severity.OK
 
         details = [
-            f"Temp CPU: {temp_c:.1f} C",
-            f"Carga:    {load1:.2f}",
+            f"CPU Temp: {temp_c:.1f} C",
+            f"Load:     {load1:.2f}",
             f"RAM:      {ram_used_mb}MB / {ram_total_mb}MB",
             f"Kernel:   {kernel[:12]}",
         ]
@@ -665,7 +665,7 @@ class SystemStatusPlugin(IDiagnosticPlugin):
             plugin_name=self.name,
             status=DiagnosticStatus.SUCCESS,
             overall_status=overall,
-            summary="Sistema Estable" if overall == Severity.OK else "Carga / Temp Alta",
+            summary="System Nominal" if overall == Severity.OK else "High Load / Temp",
             details=details,
             metrics={
                 "temp": temp_c,
@@ -701,15 +701,15 @@ except ImportError:
 
 class CiscoSerialPlugin(IDiagnosticPlugin):
     """
-    Plugin unificado de diagnóstico por consola serial para switches gestionables.
+    Unified serial console diagnostic plugin for managed network switches.
 
-    Ejecuta el flujo en 3 fases:
-    1. Detección pasiva de puerto (/dev/ttyUSB* o /dev/ttyACM*), auto-baudrate
-       (9600 -> 115200 -> 38400), estado de prompt y huella pasiva de fabricante.
-    2. Señalización limpia de autenticación requerida (usuario/clave/enable) para
-       captura interactiva por teclado físico USB sin bloquear el bucle de 30 FPS.
-    3. Identificación segura por sonda de solo lectura + recolección Netmiko según
-       el perfil de fabricante y la categoría de problema elegida (ej. GENERAL).
+    Runs the flow in 3 phases:
+    1. Passive port discovery (/dev/ttyUSB* or /dev/ttyACM*), auto-baudrate
+       (9600 -> 115200 -> 38400), prompt state, and passive vendor fingerprinting.
+    2. Clean signaling when authentication is required (username/password/enable)
+       for interactive physical USB keyboard capture without blocking the 30 FPS loop.
+    3. Safe read-only probe identification + Netmiko collection according to the
+       vendor profile and selected issue category (e.g. GENERAL).
     """
 
     def __init__(
@@ -730,7 +730,7 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
 
     @property
     def name(self) -> str:
-        return "CONSOLA SERIAL"
+        return "SERIAL CONSOLE"
 
     @property
     def category(self) -> str:
@@ -807,23 +807,23 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
         if self._connection_factory is not None:
             return self._connection_factory(**params)
         if not NETMIKO_AVAILABLE or _NetmikoConnectHandler is None:
-            raise RuntimeError("La libreria netmiko no esta instalada en el entorno.")
+            raise RuntimeError("The netmiko library is not installed in this environment.")
 
-        # Netmiko 4.x solo registra 'cisco_ios_serial' en CLASS_MAPPER, aunque
-        # BaseConnection soporta protocol='serial' para cualquier driver cuyo
-        # device_type contenga '_serial'. Si '<vendor>_serial' no está en CLASS_MAPPER,
-        # instanciamos el driver base del fabricante manteniendo device_type='*_serial'.
+        # Netmiko 4.x only registers 'cisco_ios_serial' in CLASS_MAPPER, even though
+        # BaseConnection supports protocol='serial' for any driver whose device_type
+        # contains '_serial'. If '<vendor>_serial' is not in CLASS_MAPPER, instantiate
+        # the vendor's base driver while keeping device_type='*_serial'.
         req_type = str(params["device_type"])
         if _NETMIKO_CLASS_MAPPER and req_type not in _NETMIKO_CLASS_MAPPER and req_type.endswith("_serial"):
             base_type = req_type[: -len("_serial")]
             driver_cls = _NETMIKO_CLASS_MAPPER.get(base_type)
             if driver_cls is not None:
                 logger.debug(
-                    f"Usando driver Netmiko '{base_type}' en modo serial ({req_type}) sobre {device}"
+                    f"Using Netmiko driver '{base_type}' in serial mode ({req_type}) on {device}"
                 )
                 return driver_cls(**params)
             logger.warning(
-                f"Driver Netmiko '{req_type}' no registrado; usando 'cisco_ios_serial' como transporte serial"
+                f"Netmiko driver '{req_type}' not registered; using 'cisco_ios_serial' as serial transport"
             )
             params["device_type"] = "cisco_ios_serial"
 
@@ -831,7 +831,7 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
 
     @staticmethod
     def _abort_enable_prompt(conn: Any) -> None:
-        """Aborta un prompt 'Password:' de enable en curso para dejar la consola limpia en '>'."""
+        """Abort an in-progress enable 'Password:' prompt to leave the console clean at '>'."""
         try:
             if hasattr(conn, "write_channel"):
                 conn.write_channel("\x03\r")
@@ -843,8 +843,8 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
 
     def _try_enter_enable_mode(self, conn: Any, enable_secret: str) -> Tuple[bool, str]:
         """
-        Intenta elevar a modo privilegiado (#) de forma rápida (< 4s) y limpia.
-        Retorna (exito, motivo) donde motivo es: 'ok' | 'need_secret' | 'bad_secret' | 'unsupported'.
+        Attempt to elevate to privileged mode (#) quickly (< 4s) and cleanly.
+        Returns (success, reason) where reason is: 'ok' | 'need_secret' | 'bad_secret' | 'unsupported'.
         """
         has_channel_api = hasattr(conn, "write_channel") and hasattr(conn, "read_until_pattern")
         if has_channel_api:
@@ -909,13 +909,13 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
 
             return False, "unsupported"
 
-        # Respaldo para conexiones simples (ej. mocks unitarios sin write_channel)
+        # Fallback for simple connections (e.g. unit test mocks without write_channel)
         if hasattr(conn, "enable"):
             try:
                 conn.enable()
                 return True, "ok"
             except (ValueError, _NetmikoAuthError, _NetmikoTimeoutError, _NetmikoReadTimeout, TimeoutError) as en_ex:
-                logger.info(f"Switch requiere clave enable o rechazo enable ({en_ex}).")
+                logger.info(f"Switch requires enable secret or rejected enable ({en_ex}).")
                 return (False, "need_secret" if not enable_secret else "bad_secret")
 
         return False, "unsupported"
@@ -927,14 +927,14 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
         passive_profile: Optional[ISwitchProfile],
         progress_cb: Optional[Callable[[str, float], None]],
     ) -> Tuple[ISwitchProfile, Dict[str, str]]:
-        """Fase 3a: si la marca aún no se conoce, envía 1-2 sondas inofensivas y cachea su salida."""
+        """Phase 3a: if vendor is still unknown, send 1-2 harmless probes and cache outputs."""
         if manual_profile is not None:
             return manual_profile, {}
         if passive_profile is not None:
             return passive_profile, {}
 
         if progress_cb:
-            progress_cb("Identificando marca...", 0.32)
+            progress_cb("Identifying vendor...", 0.32)
 
         probe_cmds = ("show version", "show system-info", "show system", "display version")
         combined_output: List[str] = []
@@ -943,7 +943,7 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
             try:
                 out = str(conn.send_command(cmd, read_timeout=15) or "")
             except Exception as ex:
-                logger.debug(f"Sonda segura '{cmd}' sin exito: {ex}")
+                logger.debug(f"Safe probe '{cmd}' failed: {ex}")
                 continue
             if not out.strip():
                 continue
@@ -963,13 +963,13 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
         is_privileged: bool,
         progress_cb: Optional[Callable[[str, float], None]],
     ) -> DiagnosticResult:
-        """Ejecuta los parsers reales sobre salidas simuladas en DRY-RUN / MOCK."""
+        """Run the real parsers over mock outputs in DRY-RUN / MOCK mode."""
         cat_label = get_switch_category_label(norm_cat)
         if progress_cb:
-            progress_cb(f"Consultando {cat_label[:12]}...", 0.55)
+            progress_cb(f"Querying {cat_label[:12]}...", 0.55)
         time.sleep(0.10)
         if progress_cb:
-            progress_cb("Procesando telemetria...", 0.78)
+            progress_cb("Processing telemetry...", 0.78)
         time.sleep(0.10)
 
         outputs = dict(profile.get_mock_outputs(category=norm_cat))
@@ -984,13 +984,13 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
         support_notice = ""
         if support_level == "partial":
             support_notice = (
-                f"Perfil {profile.display_name} con soporte parcial para {cat_label}: "
-                "se capturo salida CLI para reporte movil y analisis IA."
+                f"Profile {profile.display_name} has partial support for {cat_label}: "
+                "CLI output captured for mobile report and AI analysis."
             )
         elif support_level == "fallback":
             support_notice = (
-                f"Perfil {profile.display_name} sin bateria dedicada para {cat_label}: "
-                "se aplico recoleccion basica segura."
+                f"Profile {profile.display_name} has no dedicated battery for {cat_label}: "
+                "basic safe collection applied."
             )
 
         ctx = {
@@ -1013,7 +1013,7 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
         outcome: Any,
         progress_cb: Optional[Callable[[str, float], None]] = None,
     ) -> DiagnosticResult:
-        """Registra el informe en REIWebServer y arma el DiagnosticResult final."""
+        """Register the report in REIWebServer and build the final DiagnosticResult."""
         report_id = "latest"
         support_level = str(
             outcome.switch_audit.get("support_level", "full")
@@ -1038,10 +1038,10 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
                     switch_audit=outcome.switch_audit,
                 )
             except Exception as ex:
-                logger.warning(f"No se pudo almacenar el reporte local del switch: {ex}")
+                logger.warning(f"Could not store local switch report: {ex}")
 
         if progress_cb:
-            progress_cb("Diagnostico completado", 1.0)
+            progress_cb("Diagnostic complete", 1.0)
 
         return DiagnosticResult(
             plugin_name=self.name,
@@ -1077,7 +1077,7 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
         skip_enable: bool = False,
         **kwargs: Any,
     ) -> DiagnosticResult:
-        """Ejecuta el flujo completo de diagnóstico por consola serial."""
+        """Run the full serial console diagnostic workflow."""
         def report_progress(msg: str, pct: float) -> None:
             if progress_callback:
                 try:
@@ -1091,11 +1091,11 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
         baudrates = manual_profile.preferred_baudrates if manual_profile else DEFAULT_BAUDRATES
 
         # -----------------------------------------------------------------
-        # FASE 1: Detección pasiva de puerto, baudrate, prompt y marca
+        # PHASE 1: Passive port, baudrate, prompt, and vendor detection
         # -----------------------------------------------------------------
         if probe_hint:
             probe = self._restore_probe(probe_hint)
-            report_progress(f"Reconectando {probe.baudrate} bps...", 0.22)
+            report_progress(f"Reconnecting {probe.baudrate} bps...", 0.22)
         else:
             probe = self.serial_manager.auto_probe(
                 baudrates=baudrates,
@@ -1103,11 +1103,11 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
             )
 
         if not probe.is_responsive:
-            err_msg = probe.error or "Sin respuesta del switch en consola serial."
+            err_msg = probe.error or "No response from switch on serial console."
             logger.warning(
-                f"Consola serial sin respuesta (profile={profile_id or 'auto'}, cat={norm_cat}): {err_msg}"
+                f"Serial console unresponsive (profile={profile_id or 'auto'}, cat={norm_cat}): {err_msg}"
             )
-            formatted = format_oled_error(err_msg, fallback_title="SIN CONSOLA")
+            formatted = format_oled_error(err_msg, fallback_title="NO CONSOLE")
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.FAILED,
@@ -1121,7 +1121,7 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
                 },
             )
 
-        # Identificación pasiva del perfil (si no se seleccionó perfil manual)
+        # Passive profile identification (if no manual profile was selected)
         passive_profile: Optional[ISwitchProfile] = None
         if manual_profile is None:
             if probe.detected_vendor:
@@ -1130,15 +1130,15 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
                 passive_profile = self.registry.detect_passive(probe.banner_text, probe.prompt_line)
 
         # -----------------------------------------------------------------
-        # FASE 2: Verificar si el switch exige autenticación interactiva
+        # PHASE 2: Check whether the switch requires interactive login
         # -----------------------------------------------------------------
         if probe.prompt_state == ConsolePromptState.LOGIN_USERNAME and not creds.get("username"):
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.WARNING,
                 overall_status=Severity.INFO,
-                summary="Requiere usuario",
-                details=["El switch solicita usuario", "y clave de consola."],
+                summary="Username required",
+                details=["Switch requests console", "username and password."],
                 metadata={
                     "auth_required": True,
                     "auth_stage": "username",
@@ -1153,8 +1153,8 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
                 plugin_name=self.name,
                 status=DiagnosticStatus.WARNING,
                 overall_status=Severity.INFO,
-                summary="Requiere clave",
-                details=["El switch solicita clave", "de consola."],
+                summary="Password required",
+                details=["Switch requests console", "password."],
                 metadata={
                     "auth_required": True,
                     "auth_stage": "password",
@@ -1165,10 +1165,10 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
             )
 
         # -----------------------------------------------------------------
-        # FASE 3: Recolección solo lectura (Simulación o Netmiko real)
+        # PHASE 3: Read-only collection (Mock or real Netmiko)
         # -----------------------------------------------------------------
         if self.serial_manager.is_mock_mode() and self._connection_factory is None:
-            # En simulación con prompt USER_EXEC, respetar el flujo opcional de enable
+            # In mock mode with USER_EXEC prompt, honor the optional enable flow
             if (
                 probe.prompt_state == ConsolePromptState.USER_EXEC
                 and not creds.get("enable_secret")
@@ -1179,8 +1179,8 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
                     plugin_name=self.name,
                     status=DiagnosticStatus.WARNING,
                     overall_status=Severity.INFO,
-                    summary="Clave enable opcional",
-                    details=["Switch en modo lectura (>).", "Ingrese enable o Enter."],
+                    summary="Optional enable key",
+                    details=["Switch in read-only (>).", "Enter enable or Enter."],
                     metadata={
                         "auth_required": True,
                         "auth_stage": "enable",
@@ -1205,10 +1205,10 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
         secrets_to_scrub = (creds.get("password"), creds.get("enable_secret"))
 
         try:
-            report_progress("Abriendo sesion CLI...", 0.28)
+            report_progress("Opening CLI session...", 0.28)
             conn = self._open_netmiko_connection(active_profile, probe, creds)
 
-            # Comprobar privilegios (# vs >) e intentar enable de forma no destructiva
+            # Check privilege level (# vs >) and try non-destructive enable elevation
             is_privileged = probe.is_privileged
             if hasattr(conn, "check_enable_mode"):
                 try:
@@ -1224,13 +1224,13 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
                 if en_ok:
                     is_privileged = True
                 elif en_reason == "need_secret":
-                    logger.info("Switch solicita clave enable (modo bajo demanda).")
+                    logger.info("Switch requests enable password (on-demand mode).")
                     return DiagnosticResult(
                         plugin_name=self.name,
                         status=DiagnosticStatus.WARNING,
                         overall_status=Severity.INFO,
-                        summary="Clave enable opcional",
-                        details=["Switch en modo lectura (>).", "Ingrese enable o Enter."],
+                        summary="Optional enable key",
+                        details=["Switch in read-only (>).", "Enter enable or Enter."],
                         metadata={
                             "auth_required": True,
                             "auth_stage": "enable",
@@ -1240,17 +1240,17 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
                         },
                     )
                 elif en_reason == "bad_secret":
-                    logger.warning("Clave enable rechazada por el switch; solicitando reintento.")
+                    logger.warning("Enable password rejected by switch; requesting retry.")
                     return DiagnosticResult(
                         plugin_name=self.name,
                         status=DiagnosticStatus.WARNING,
                         overall_status=Severity.WARNING,
-                        summary="Enable incorrecta",
-                        details=["Clave enable rechazada.", "Reintente o Enter para '>'."],
+                        summary="Incorrect enable",
+                        details=["Enable key rejected.", "Retry or Enter for '>'."],
                         metadata={
                             "auth_required": True,
                             "auth_stage": "enable",
-                            "auth_error": "Enable incorrecta",
+                            "auth_error": "Incorrect enable",
                             "probe": self._build_probe_dict(probe),
                             "profile_id": profile_id,
                             "category": norm_cat,
@@ -1259,7 +1259,7 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
                 else:
                     is_privileged = False
 
-            # Fase 3a: Si no se conoció marca pasivamente, sondear con comandos seguros
+            # Phase 3a: If vendor was not identified passively, probe with safe commands
             resolved_profile, prefetched_outputs = self._resolve_profile_after_connect(
                 conn=conn,
                 manual_profile=manual_profile,
@@ -1267,8 +1267,8 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
                 progress_cb=report_progress,
             )
             logger.info(
-                f"Perfil serial resuelto: {resolved_profile.vendor_id} "
-                f"(puerto={probe.port.device if probe.port else 'N/D'}, "
+                f"Resolved serial profile: {resolved_profile.vendor_id} "
+                f"(port={probe.port.device if probe.port else 'N/A'}, "
                 f"baud={probe.baudrate}, priv={is_privileged}, cat={norm_cat})"
             )
 
@@ -1292,25 +1292,25 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
                 prefetched_outputs=prefetched_outputs,
             )
             logger.info(
-                f"Diagnostico serial completado: {outcome.hostname} ({outcome.overall_status})"
+                f"Serial diagnostic completed: {outcome.hostname} ({outcome.overall_status})"
             )
             return self._finalize_outcome(outcome, progress_cb=report_progress)
 
         except _NetmikoAuthError as auth_ex:
-            # Si aún no se solicitaron credenciales (ej. Fase 1 devolvió UNKNOWN_PROMPT
-            # por un banner largo), redirigir al teclado USB en lugar de fallar directo.
+            # If no credentials were requested yet (e.g. Phase 1 returned UNKNOWN_PROMPT
+            # due to a long banner), redirect to USB keyboard instead of failing directly.
             if not creds.get("username") and not creds.get("password"):
                 err_low = str(auth_ex).lower()
                 stage = "password" if ("password" in err_low and "username" not in err_low) else "username"
                 logger.info(
-                    f"Netmiko solicito autenticacion sin credenciales previas -> pidiendo {stage}"
+                    f"Netmiko requested auth without prior credentials -> prompting {stage}"
                 )
                 return DiagnosticResult(
                     plugin_name=self.name,
                     status=DiagnosticStatus.WARNING,
                     overall_status=Severity.INFO,
-                    summary="Credenciales requeridas",
-                    details=["El switch solicita acceso", "por consola serial."],
+                    summary="Credentials required",
+                    details=["Switch requests access", "over serial console."],
                     metadata={
                         "auth_required": True,
                         "auth_stage": stage,
@@ -1319,13 +1319,13 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
                         "category": norm_cat,
                     },
                 )
-            logger.warning(f"Autenticacion serial rechazada por el switch: {auth_ex}")
+            logger.warning(f"Serial authentication rejected by switch: {auth_ex}")
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.FAILED,
                 overall_status=Severity.CRITICAL,
-                summary="AUTH FALLIDA",
-                details=["Usuario o clave de consola", "rechazados por el switch."],
+                summary="AUTH FAILED",
+                details=["Console username or password", "rejected by switch."],
                 metadata={
                     "device_kind": "SWITCH",
                     "category": norm_cat,
@@ -1333,18 +1333,18 @@ class CiscoSerialPlugin(IDiagnosticPlugin):
                 },
             )
         except (_NetmikoTimeoutError, _NetmikoReadTimeout, TimeoutError) as to_ex:
-            logger.warning(f"Timeout en sesion serial con switch: {to_ex}")
+            logger.warning(f"Timeout in switch serial session: {to_ex}")
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.FAILED,
                 overall_status=Severity.CRITICAL,
-                summary="TIMEOUT CONSOLA",
-                details=["El switch tardo demasiado", "en responder por serial."],
+                summary="CONSOLE TIMEOUT",
+                details=["Switch took too long", "to reply over serial."],
                 metadata={"device_kind": "SWITCH", "category": norm_cat},
             )
         except (OSError, RuntimeError) as ex:
-            logger.error(f"Error en sesion serial con switch: {ex}")
-            formatted = format_oled_error(ex, fallback_title="ERROR SERIAL")
+            logger.error(f"Error in switch serial session: {ex}")
+            formatted = format_oled_error(ex, fallback_title="SERIAL ERROR")
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.FAILED,
@@ -1390,11 +1390,11 @@ class CiscoSSHPlugin(IDiagnosticPlugin):
                 "hero": {"tag": "SSH", "value": "192.168.1.1:22"},
                 "rows": [
                     {"label": "Version", "value": "Cisco-1.25"},
-                    {"label": "Cifrado", "value": "aes256-ctr"},
+                    {"label": "Cipher", "value": "aes256-ctr"},
                 ],
             },
             {
-                "title": "SEGURIDAD",
+                "title": "SECURITY",
                 "rows": [
                     {"label": "Proto", "value": "SSH-2.0"},
                     {"label": "Auth", "value": "Key / Password"},
@@ -1404,7 +1404,7 @@ class CiscoSSHPlugin(IDiagnosticPlugin):
         return DiagnosticResult(
             plugin_name=self.name,
             status=DiagnosticStatus.SUCCESS,
-            summary="SSHv2 Detectado",
+            summary="SSHv2 Detected",
             details=details,
             metrics={"detail_pages": detail_pages},
         )
@@ -1419,7 +1419,7 @@ class SNMPScanPlugin(IDiagnosticPlugin):
 
     @property
     def name(self) -> str:
-        return "ESCANER SNMP"
+        return "SNMP SCANNER"
 
     @property
     def category(self) -> str:
@@ -1431,19 +1431,19 @@ class SNMPScanPlugin(IDiagnosticPlugin):
             "Subnet: 192.168.1.0/24",
             "192.168.1.1 (Cisco IOS)",
             "192.168.1.254 (Gateway)",
-            "Comunidad: public (v2c)"
+            "Community: public (v2c)"
         ]
         detail_pages = [
             {
-                "title": "ESCANER SNMP",
-                "hero": {"tag": "SNMP", "value": "2 Nodos"},
+                "title": "SNMP SCANNER",
+                "hero": {"tag": "SNMP", "value": "2 Nodes"},
                 "rows": [
-                    {"label": "Subred", "value": "192.168.1.0/24"},
-                    {"label": "Com.", "value": "public (v2c)"},
+                    {"label": "Subnet", "value": "192.168.1.0/24"},
+                    {"label": "Comm.", "value": "public (v2c)"},
                 ],
             },
             {
-                "title": "NODOS SNMP",
+                "title": "SNMP NODES",
                 "entities": [
                     {"title": "192.168.1.1", "subtitle": "Cisco IOS", "badge": "IOS"},
                     {"title": "192.168.1.254", "subtitle": "Gateway", "badge": "GW"},
@@ -1453,7 +1453,7 @@ class SNMPScanPlugin(IDiagnosticPlugin):
         return DiagnosticResult(
             plugin_name=self.name,
             status=DiagnosticStatus.SUCCESS,
-            summary="2 Nodos SNMP",
+            summary="2 SNMP Nodes",
             details=details,
             metrics={"nodes_count": 2, "detail_pages": detail_pages},
         )
@@ -1487,7 +1487,7 @@ class WindowsRNDISPlugin(IDiagnosticPlugin):
                 "title": "USB RNDIS",
                 "hero": {"tag": "USB", "value": "172.16.0.1"},
                 "rows": [
-                    {"label": "Interfaz", "value": "usb0 (UP)"},
+                    {"label": "Interface", "value": "usb0 (UP)"},
                     {"label": "PC", "value": "172.16.0.2 DHCP"},
                 ],
             }
@@ -1495,7 +1495,7 @@ class WindowsRNDISPlugin(IDiagnosticPlugin):
         return DiagnosticResult(
             plugin_name=self.name,
             status=DiagnosticStatus.SUCCESS,
-            summary="RNDIS Enlazado",
+            summary="RNDIS Linked",
             details=details,
             metrics={"detail_pages": detail_pages},
         )
@@ -1530,14 +1530,14 @@ class LinuxSSHPlugin(IDiagnosticPlugin):
                 "hero": {"tag": "SSH", "value": "admin@endpoint"},
                 "rows": [
                     {"label": "Auth", "value": "ed25519 Cert"},
-                    {"label": "Interfaz", "value": "usb0 / wlan0"},
+                    {"label": "Interface", "value": "usb0 / wlan0"},
                 ],
             }
         ]
         return DiagnosticResult(
             plugin_name=self.name,
             status=DiagnosticStatus.SUCCESS,
-            summary="Sesion SSH Lista",
+            summary="SSH Session Ready",
             details=details,
             metrics={"detail_pages": detail_pages},
         )
@@ -1552,7 +1552,7 @@ class VaultPlugin(IDiagnosticPlugin):
 
     @property
     def name(self) -> str:
-        return "BOVEDA / VAULT"
+        return "VAULT"
 
     @property
     def category(self) -> str:
@@ -1561,32 +1561,32 @@ class VaultPlugin(IDiagnosticPlugin):
     def run(self, **kwargs) -> DiagnosticResult:
         time.sleep(0.2)
         details = [
-            "Vault:  ENCRIPTADO",
+            "Vault:  ENCRYPTED",
             "Cipher: AES-GCM-256",
-            "Llaves: 4 SSH / 8 Pass",
-            "HSM:    Chip ATECC608"
+            "Keys:   4 SSH / 8 Pass",
+            "HSM:    ATECC608 Chip"
         ]
         detail_pages = [
             {
-                "title": "BOVEDA / VAULT",
-                "hero": {"tag": "SEC", "value": "ENCRIPTADO"},
+                "title": "VAULT",
+                "hero": {"tag": "SEC", "value": "ENCRYPTED"},
                 "rows": [
-                    {"label": "Cifrado", "value": "AES-GCM-256"},
-                    {"label": "Llaves", "value": "4 SSH / 8 Pass"},
+                    {"label": "Cipher", "value": "AES-GCM-256"},
+                    {"label": "Keys", "value": "4 SSH / 8 Pass"},
                 ],
             },
             {
                 "title": "HARDWARE",
                 "rows": [
-                    {"label": "HSM", "value": "Chip ATECC608"},
-                    {"label": "Estado", "value": "Bloqueada"},
+                    {"label": "HSM", "value": "ATECC608 Chip"},
+                    {"label": "Status", "value": "Locked"},
                 ],
             },
         ]
         return DiagnosticResult(
             plugin_name=self.name,
             status=DiagnosticStatus.SUCCESS,
-            summary="Bóveda Bloqueada",
+            summary="Vault Locked",
             details=details,
             metrics={"detail_pages": detail_pages},
         )
@@ -1599,7 +1599,7 @@ def execute_system_poweroff() -> Tuple[bool, str]:
     Attempts multiple system binaries (systemctl, poweroff, shutdown) with and without sudo.
     """
     if os.getenv("REI_DRY_RUN") == "1" or os.getenv("REI_MOCK_POWER") == "1":
-        return True, "Simulación segura (Dry-Run / Mock)"
+        return True, "Safe simulation (Dry-Run / Mock)"
 
     try:
         if hasattr(os, "sync"):
@@ -1628,14 +1628,14 @@ def execute_system_poweroff() -> Tuple[bool, str]:
                     timeout=5
                 )
                 if res.returncode == 0:
-                    return True, "Comando enviado"
+                    return True, "Command sent"
                 else:
                     err = (res.stderr or res.stdout or f"Exit code {res.returncode}").strip()
                     last_error = f"{cmd[0]}: {err}"
             except Exception as ex:
                 last_error = f"{cmd[0]}: {str(ex)}"
 
-    return False, last_error if last_error else "Comando no encontrado"
+    return False, last_error if last_error else "Binary unavailable"
 
 
 def execute_system_reboot() -> Tuple[bool, str]:
@@ -1645,7 +1645,7 @@ def execute_system_reboot() -> Tuple[bool, str]:
     Attempts multiple system binaries (systemctl, reboot, shutdown) with and without sudo.
     """
     if os.getenv("REI_DRY_RUN") == "1" or os.getenv("REI_MOCK_POWER") == "1":
-        return True, "Simulación segura (Dry-Run / Mock)"
+        return True, "Safe simulation (Dry-Run / Mock)"
 
     try:
         if hasattr(os, "sync"):
@@ -1674,14 +1674,14 @@ def execute_system_reboot() -> Tuple[bool, str]:
                     timeout=5
                 )
                 if res.returncode == 0:
-                    return True, "Comando enviado"
+                    return True, "Command sent"
                 else:
                     err = (res.stderr or res.stdout or f"Exit code {res.returncode}").strip()
                     last_error = f"{cmd[0]}: {err}"
             except Exception as ex:
                 last_error = f"{cmd[0]}: {str(ex)}"
 
-    return False, last_error if last_error else "Comando no encontrado"
+    return False, last_error if last_error else "Binary unavailable"
 
 
 class PoweroffPlugin(IDiagnosticPlugin):
@@ -1693,7 +1693,7 @@ class PoweroffPlugin(IDiagnosticPlugin):
 
     @property
     def name(self) -> str:
-        return "APAGAR SISTEMA"
+        return "POWER OFF"
 
     @property
     def category(self) -> str:
@@ -1705,15 +1705,15 @@ class PoweroffPlugin(IDiagnosticPlugin):
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.SUCCESS,
-                summary="Apagando equipo...",
+                summary="Powering off...",
                 details=[
-                    "Sincronizando disco...",
-                    "Apagando sistema...",
-                    "Apagado seguro OK"
+                    "Syncing disks...",
+                    "Shutting down...",
+                    "Safe poweroff OK"
                 ]
             )
         else:
-            formatted = format_oled_error(msg, fallback_title="FALLO AL APAGAR")
+            formatted = format_oled_error(msg, fallback_title="POWEROFF FAILED")
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.FAILED,
@@ -1731,7 +1731,7 @@ class RebootPlugin(IDiagnosticPlugin):
 
     @property
     def name(self) -> str:
-        return "REINICIAR SISTEMA"
+        return "REBOOT"
 
     @property
     def category(self) -> str:
@@ -1743,15 +1743,15 @@ class RebootPlugin(IDiagnosticPlugin):
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.SUCCESS,
-                summary="Reiniciando equipo...",
+                summary="Rebooting device...",
                 details=[
-                    "Sincronizando disco...",
-                    "Reiniciando sistema...",
-                    "Reinicio seguro OK"
+                    "Syncing disks...",
+                    "Rebooting system...",
+                    "Safe reboot OK"
                 ]
             )
         else:
-            formatted = format_oled_error(msg, fallback_title="FALLO AL REINICIAR")
+            formatted = format_oled_error(msg, fallback_title="REBOOT FAILED")
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.FAILED,
@@ -1772,7 +1772,7 @@ class SystemUpdatePlugin(IDiagnosticPlugin):
 
     @property
     def name(self) -> str:
-        return "ACTUALIZAR SISTEMA"
+        return "UPDATE SYSTEM"
 
     @property
     def category(self) -> str:
@@ -1788,32 +1788,32 @@ class SystemUpdatePlugin(IDiagnosticPlugin):
 
         # Safe simulation / Dry-run support
         if os.getenv("REI_DRY_RUN") == "1" or os.getenv("REI_MOCK_UPDATES") == "1":
-            update_progress("Comprobando red...", 0.10)
+            update_progress("Checking network...", 0.10)
             time.sleep(0.3)
-            update_progress("Saneando dpkg...", 0.25)
+            update_progress("Checking dpkg...", 0.25)
             time.sleep(0.3)
-            update_progress("Actualizando APT...", 0.45)
+            update_progress("Updating APT...", 0.45)
             time.sleep(0.4)
-            update_progress("Instalando paquetes...", 0.75)
+            update_progress("Installing pkgs...", 0.75)
             time.sleep(0.4)
-            update_progress("Limpieza del sistema...", 0.90)
+            update_progress("Cleaning system...", 0.90)
             time.sleep(0.3)
-            update_progress("Sistema actualizado", 1.0)
+            update_progress("System updated", 1.0)
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.SUCCESS,
-                summary="Sistema al día (APT)",
+                summary="System up to date (APT)",
                 details=[
-                    "Indices APT al día",
-                    "0 paquetes pendientes",
-                    "Sistema saneado OK",
-                    "Simulación segura OK"
+                    "APT indexes current",
+                    "0 pending packages",
+                    "System healthy OK",
+                    "Safe simulation OK"
                 ],
                 metrics={"packages_updated": 0, "mock": True}
             )
 
         # 1. Connectivity check
-        update_progress("Comprobando conexion...", 0.10)
+        update_progress("Checking network...", 0.10)
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
                 s.settimeout(3.0)
@@ -1822,12 +1822,12 @@ class SystemUpdatePlugin(IDiagnosticPlugin):
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.FAILED,
-                summary="Sin conexion a internet",
+                summary="No internet connection",
                 details=[
-                    "Error de red:",
-                    "No se pudo conectar a",
-                    "servidores de repositorios.",
-                    f"Detalle: {str(conn_err)[:18]}"
+                    "Network error:",
+                    "Could not reach",
+                    "package repositories.",
+                    f"Detail: {str(conn_err)[:18]}"
                 ]
             )
 
@@ -1840,7 +1840,7 @@ class SystemUpdatePlugin(IDiagnosticPlugin):
         use_sudo = (os.geteuid() != 0)
 
         # 2. Step: Auto-recovery for interrupted dpkg
-        update_progress("Saneando dpkg...", 0.20)
+        update_progress("Checking dpkg...", 0.20)
         try:
             cmd_dpkg = [
                 "dpkg", "--configure", "-a",
@@ -1860,7 +1860,7 @@ class SystemUpdatePlugin(IDiagnosticPlugin):
             logger.debug(f"dpkg recovery notice: {dpkg_ex}")
 
         # 3. Step: Fix broken dependencies
-        update_progress("Reparando paquetes...", 0.30)
+        update_progress("Fixing packages...", 0.30)
         try:
             cmd_fix = [
                 "apt-get", "--fix-broken", "install", "-y", "-qq",
@@ -1881,7 +1881,7 @@ class SystemUpdatePlugin(IDiagnosticPlugin):
             logger.debug(f"apt fix-broken notice: {fix_ex}")
 
         # 4. Step: apt-get update
-        update_progress("Actualizando indices...", 0.45)
+        update_progress("Updating indexes...", 0.45)
         try:
             cmd_update = ["apt-get", "update", "-qq"]
             if use_sudo:
@@ -1895,8 +1895,8 @@ class SystemUpdatePlugin(IDiagnosticPlugin):
                 env=env
             )
             if res_update.returncode != 0:
-                err = (res_update.stderr or res_update.stdout or "Error en apt-get update").strip()
-                formatted = format_oled_error(err, fallback_title="FALLO APT UPDATE")
+                err = (res_update.stderr or res_update.stdout or "apt-get update failed").strip()
+                formatted = format_oled_error(err, fallback_title="APT UPDATE FAILED")
                 return DiagnosticResult(
                     plugin_name=self.name,
                     status=DiagnosticStatus.FAILED,
@@ -1907,11 +1907,11 @@ class SystemUpdatePlugin(IDiagnosticPlugin):
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.FAILED,
-                summary="Tiempo agotado",
-                details=["Tiempo de espera agotado al consultar repositorios."],
+                summary="Timed out",
+                details=["Timeout reached while querying repositories."],
             )
         except Exception as ex:
-            formatted = format_oled_error(ex, fallback_title="ERROR APT")
+            formatted = format_oled_error(ex, fallback_title="APT ERROR")
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.FAILED,
@@ -1920,7 +1920,7 @@ class SystemUpdatePlugin(IDiagnosticPlugin):
             )
 
         # 5. Step: apt-get dist-upgrade
-        update_progress("Instalando mejoras...", 0.70)
+        update_progress("Upgrading packages...", 0.70)
         try:
             cmd_upgrade = [
                 "apt-get", "dist-upgrade", "-y", "-qq", "--no-install-recommends",
@@ -1938,8 +1938,8 @@ class SystemUpdatePlugin(IDiagnosticPlugin):
                 env=env
             )
             if res_upgrade.returncode != 0:
-                err = (res_upgrade.stderr or res_upgrade.stdout or "Error en dist-upgrade").strip()
-                formatted = format_oled_error(err, fallback_title="FALLO INSTALACION")
+                err = (res_upgrade.stderr or res_upgrade.stdout or "dist-upgrade failed").strip()
+                formatted = format_oled_error(err, fallback_title="INSTALL FAILED")
                 return DiagnosticResult(
                     plugin_name=self.name,
                     status=DiagnosticStatus.FAILED,
@@ -1950,11 +1950,11 @@ class SystemUpdatePlugin(IDiagnosticPlugin):
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.FAILED,
-                summary="Tiempo agotado",
-                details=["Tiempo de espera excedido instalando paquetes."],
+                summary="Timed out",
+                details=["Timeout exceeded while installing packages."],
             )
         except Exception as ex:
-            formatted = format_oled_error(ex, fallback_title="ERROR INSTALACION")
+            formatted = format_oled_error(ex, fallback_title="INSTALL ERROR")
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.FAILED,
@@ -1963,7 +1963,7 @@ class SystemUpdatePlugin(IDiagnosticPlugin):
             )
 
         # 6. Step: Cleanup
-        update_progress("Limpieza del sistema...", 0.90)
+        update_progress("Cleaning system...", 0.90)
         try:
             cmd_clean = ["apt-get", "autoremove", "-y", "-qq"]
             if use_sudo:
@@ -1972,15 +1972,15 @@ class SystemUpdatePlugin(IDiagnosticPlugin):
         except Exception:
             pass
 
-        update_progress("Sistema actualizado", 1.0)
+        update_progress("System updated", 1.0)
         return DiagnosticResult(
             plugin_name=self.name,
             status=DiagnosticStatus.SUCCESS,
-            summary="Sistema al día",
+            summary="System up to date",
             details=[
-                "Sistema operativo",
-                "actualizado con éxito.",
-                "Paquetes APT al día."
+                "Operating system",
+                "updated successfully.",
+                "APT packages current."
             ],
             metrics={"status": "OK"}
         )
@@ -2003,7 +2003,7 @@ class AppUpdatePlugin(IDiagnosticPlugin):
 
     @property
     def name(self) -> str:
-        return "ACTUALIZAR REI"
+        return "UPDATE REI"
 
     @property
     def category(self) -> str:
@@ -2035,22 +2035,22 @@ class AppUpdatePlugin(IDiagnosticPlugin):
 
         # Safe simulation / Dry-run support
         if os.getenv("REI_DRY_RUN") == "1" or os.getenv("REI_MOCK_UPDATES") == "1":
-            update_progress("Verificando conexion...", 0.20)
+            update_progress("Checking network...", 0.20)
             time.sleep(0.3)
-            update_progress("Consultando GitHub...", 0.50)
+            update_progress("Checking GitHub...", 0.50)
             time.sleep(0.4)
-            update_progress("Verificando commits...", 0.80)
+            update_progress("Checking commits...", 0.80)
             time.sleep(0.3)
-            update_progress("Finalizado", 1.0)
+            update_progress("Finished", 1.0)
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.SUCCESS,
-                summary="REI al día (GitHub)",
+                summary="REI up to date (GitHub)",
                 details=[
-                    "Rama: main",
-                    "Sin commits pendientes",
-                    "Versión más reciente",
-                    "Simulación segura OK"
+                    "Branch: main",
+                    "No pending commits",
+                    "Latest version",
+                    "Safe simulation OK"
                 ],
                 metrics={"commits_pulled": 0, "mock": True}
             )
@@ -2061,16 +2061,16 @@ class AppUpdatePlugin(IDiagnosticPlugin):
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.FAILED,
-                summary="Git no encontrado",
-                details=["El binario 'git'", "no está instalado", "en el sistema."]
+                summary="Git not found",
+                details=["The 'git' binary", "is not installed", "on this system."]
             )
 
         if not os.path.isdir(os.path.join(self.repo_path, ".git")):
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.FAILED,
-                summary="No es repositorio Git",
-                details=["Ruta no valida:", self.repo_path[:20]]
+                summary="Not a Git repo",
+                details=["Invalid path:", self.repo_path[:20]]
             )
 
         # Ensure git safe.directory is configured globally as well
@@ -2089,7 +2089,7 @@ class AppUpdatePlugin(IDiagnosticPlugin):
             pass
 
         # 2. Connectivity check
-        update_progress("Comprobando conexion...", 0.15)
+        update_progress("Checking network...", 0.15)
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
                 s.settimeout(3.0)
@@ -2098,17 +2098,17 @@ class AppUpdatePlugin(IDiagnosticPlugin):
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.FAILED,
-                summary="Sin conexion a GitHub",
-                details=["Compruebe la red", "o conexion Wi-Fi."]
+                summary="No GitHub connection",
+                details=["Check network", "or Wi-Fi link."]
             )
 
         # 3. Git Fetch
-        update_progress("Consultando GitHub...", 0.35)
+        update_progress("Checking GitHub...", 0.35)
         try:
             res_fetch = self._exec_git(git_bin, ["fetch", "--all", "--prune"], timeout=30)
             if res_fetch.returncode != 0:
-                err = (res_fetch.stderr or res_fetch.stdout or "Error en git fetch").strip()
-                formatted = format_oled_error(err, fallback_title="FALLO GIT FETCH")
+                err = (res_fetch.stderr or res_fetch.stdout or "git fetch failed").strip()
+                formatted = format_oled_error(err, fallback_title="GIT FETCH FAILED")
                 return DiagnosticResult(
                     plugin_name=self.name,
                     status=DiagnosticStatus.FAILED,
@@ -2119,11 +2119,11 @@ class AppUpdatePlugin(IDiagnosticPlugin):
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.FAILED,
-                summary="Tiempo agotado",
-                details=["Tiempo de espera excedido conectando a GitHub."],
+                summary="Timed out",
+                details=["Timeout exceeded connecting to GitHub."],
             )
         except Exception as ex:
-            formatted = format_oled_error(ex, fallback_title="ERROR GIT")
+            formatted = format_oled_error(ex, fallback_title="GIT ERROR")
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.FAILED,
@@ -2132,7 +2132,7 @@ class AppUpdatePlugin(IDiagnosticPlugin):
             )
 
         # 4. Check status (current branch vs upstream)
-        update_progress("Verificando diferencias...", 0.60)
+        update_progress("Checking diff...", 0.60)
         try:
             branch_res = self._exec_git(git_bin, ["rev-parse", "--abbrev-ref", "HEAD"], timeout=5)
             branch = branch_res.stdout.strip() or "main"
@@ -2141,26 +2141,26 @@ class AppUpdatePlugin(IDiagnosticPlugin):
             remote_rev = self._exec_git(git_bin, ["rev-parse", f"origin/{branch}"], timeout=5).stdout.strip()
 
             if local_rev == remote_rev:
-                update_progress("REI ya actualizado", 1.0)
+                update_progress("REI up to date", 1.0)
                 return DiagnosticResult(
                     plugin_name=self.name,
                     status=DiagnosticStatus.SUCCESS,
-                    summary="REI al día",
+                    summary="REI up to date",
                     details=[
-                        f"Rama: {branch}",
+                        f"Branch: {branch}",
                         f"Commit: {local_rev[:8]}",
-                        "No hay actualizaciones",
-                        "pendientes."
+                        "No pending",
+                        "updates."
                     ],
                     metrics={"commits_pulled": 0, "branch": branch, "commit": local_rev[:8]}
                 )
 
             # Pull changes
-            update_progress("Descargando commits...", 0.80)
+            update_progress("Pulling commits...", 0.80)
             res_pull = self._exec_git(git_bin, ["pull", "--ff-only", "origin", branch], timeout=30)
             if res_pull.returncode != 0:
-                err = (res_pull.stderr or res_pull.stdout or "Error en git pull").strip()
-                formatted = format_oled_error(err, fallback_title="FALLO GIT PULL")
+                err = (res_pull.stderr or res_pull.stdout or "git pull failed").strip()
+                formatted = format_oled_error(err, fallback_title="GIT PULL FAILED")
                 return DiagnosticResult(
                     plugin_name=self.name,
                     status=DiagnosticStatus.FAILED,
@@ -2171,22 +2171,22 @@ class AppUpdatePlugin(IDiagnosticPlugin):
             # Get new commit hash
             new_rev = self._exec_git(git_bin, ["rev-parse", "HEAD"], timeout=5).stdout.strip()
 
-            update_progress("Actualizacion completada", 1.0)
+            update_progress("Update complete", 1.0)
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.SUCCESS,
-                summary="REI actualizado OK",
+                summary="REI updated OK",
                 details=[
-                    "Programa actualizado",
-                    f"Rama: {branch}",
-                    f"Nuevo: {new_rev[:8]}",
-                    "Reinicie para aplicar."
+                    "Application updated",
+                    f"Branch: {branch}",
+                    f"New: {new_rev[:8]}",
+                    "Reboot to apply."
                 ],
                 metrics={"commits_pulled": 1, "branch": branch, "commit": new_rev[:8]}
             )
 
         except Exception as ex:
-            formatted = format_oled_error(ex, fallback_title="ERROR ACTUALIZACION")
+            formatted = format_oled_error(ex, fallback_title="UPDATE ERROR")
             return DiagnosticResult(
                 plugin_name=self.name,
                 status=DiagnosticStatus.FAILED,

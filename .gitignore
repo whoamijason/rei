@@ -3,7 +3,7 @@ __pycache__/
 *.py[cod]
 *$py.class
 
-# Entornos virtuales
+# Virtual environments
 .venv/
 env/
 venv/
@@ -11,21 +11,21 @@ ENV/
 env.bak/
 venv.bak/
 
-# Logs del sistema y ejecución
+# System and runtime logs
 *.log
 
-# Archivos de runtime y hardware Raspberry Pi (FIFOs / Sockets de lgpio)
+# Raspberry Pi runtime and hardware files (lgpio FIFOs / Sockets)
 .lgd-nfy*
 *.sock
 *.fifo
 
-# Reportes y datos dinámicos generados en auditorías
+# Reports and dynamic data generated during audits
 data/reports/*
 !data/reports/.gitkeep
 data/*.json
 data/*.csv
 
-# Variables de entorno y secretos locales
+# Environment variables and local secrets
 .env
 .env.*
 *.env
@@ -33,14 +33,14 @@ config/settings.json
 config/settings.local.json
 settings.json
 
-# Herramientas de testing y cobertura
+# Testing and coverage tools
 .pytest_cache/
 .coverage
 htmlcov/
 .tox/
 .mypy_cache/
 
-# Basura de editores y sistemas operativos
+# Editor and OS artifacts
 .DS_Store
 Thumbs.db
 .vscode/

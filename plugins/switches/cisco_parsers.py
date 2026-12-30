@@ -1,9 +1,9 @@
 """
-REI - Parsers Puros para Salidas CLI Cisco IOS / IOS-XE (plugins/switches/cisco_parsers.py)
+REI - Pure Parsers for Cisco IOS / IOS-XE CLI Outputs (plugins/switches/cisco_parsers.py)
 
-Módulo desacoplado de funciones puras sin estado y regex precompiladas a nivel de
-módulo para optimizar CPU y memoria en Raspberry Pi Zero 2 W. Todas las funciones
-se re-exportan desde `plugins/switches/cisco_ios.py` por retrocompatibilidad.
+Decoupled module of stateless pure functions and module-level precompiled regexes
+to optimize CPU and memory on Raspberry Pi Zero 2 W. All functions are re-exported
+from `plugins/switches/cisco_ios.py` for backward compatibility.
 """
 
 from collections import defaultdict
@@ -13,7 +13,7 @@ from typing import Any, Dict, Final, List, Optional, Sequence, Set, Tuple
 from .base import regex_first_group
 
 # =============================================================================
-# PATRONES REGEX PRECOMPILADOS (CPU-friendly en Raspberry Pi Zero 2 W)
+# PRECOMPILED REGEX PATTERNS (CPU-friendly on Raspberry Pi Zero 2 W)
 # =============================================================================
 
 _CRITICAL_LOG_PATTERNS: Final[Tuple[re.Pattern, ...]] = (
@@ -40,7 +40,7 @@ _IOS_CLI_ERROR_TOKENS: Final[Tuple[str, ...]] = (
     "% spanning tree is not enabled",
     "% dom is not supported",
     "optical monitoring is not available",
-    "[error ejecutando",
+    "[error executing",
 )
 
 _STACK_MEMBER_RE = re.compile(
@@ -174,19 +174,19 @@ _PORT_PREFIX_MAP: Final[Dict[str, str]] = {
 
 
 def is_ios_cli_error(output: str) -> bool:
-    """Detecta si Cisco IOS rechazó el comando por sintaxis, privilegios o soporte."""
+    """Detect whether Cisco IOS rejected the command due to syntax, privileges, or support."""
     low = (output or "").strip().lower()
     if not low:
         return False
     return any(tok in low for tok in _IOS_CLI_ERROR_TOKENS)
 
 
-# Alias retrocompatible para consumidores internos existentes
+# Backward-compatible alias for existing internal consumers
 _is_ios_cli_error = is_ios_cli_error
 
 
 def canonicalize_cisco_port(port_name: str) -> str:
-    """Normaliza nombres de interfaz Cisco (ej. 'GigabitEthernet1/0/3' -> 'Gi1/0/3')."""
+    """Normalize Cisco interface names (e.g. 'GigabitEthernet1/0/3' -> 'Gi1/0/3')."""
     raw = (port_name or "").strip()
     m = _PORT_CANON_RE.match(raw)
     if not m:
@@ -196,7 +196,7 @@ def canonicalize_cisco_port(port_name: str) -> str:
 
 
 def vlan_id_in_spec(vlan_id: int, spec: str) -> bool:
-    """Comprueba eficientemente si un ID de VLAN pertenece a una lista tipo '1,10-20,99'."""
+    """Efficiently check whether a VLAN ID belongs to a list such as '1,10-20,99'."""
     cleaned = (spec or "").strip().lower()
     if not cleaned or cleaned == "none":
         return False
@@ -217,8 +217,8 @@ def vlan_id_in_spec(vlan_id: int, spec: str) -> bool:
 
 def parse_ios_age_to_seconds(age_str: str) -> Optional[int]:
     """
-    Convierte una edad CLI de Cisco IOS a segundos.
-    Soporta formatos 'HH:MM:SS' (ej. '00:02:15'), 'XdYh' (ej. '5d12h') y 'XwYd' (ej. '2w3d').
+    Convert a Cisco IOS CLI age string to seconds.
+    Supports 'HH:MM:SS' (e.g. '00:02:15'), 'XdYh' (e.g. '5d12h'), and 'XwYd' (e.g. '2w3d').
     """
     tok = (age_str or "").strip().lower()
     if not tok:
@@ -248,11 +248,11 @@ def parse_ios_age_to_seconds(age_str: str) -> Optional[int]:
 
 
 # =============================================================================
-# PARSERS BASE (PROBLEMAS GENERALES)
+# BASE PARSERS (GENERAL ISSUES)
 # =============================================================================
 
 def parse_show_version(text: str) -> Dict[str, Any]:
-    """Parsea la salida de 'show version' en Cisco IOS / IOS-XE."""
+    """Parse 'show version' output on Cisco IOS / IOS-XE."""
     out = text or ""
     hostname = regex_first_group(r"^([A-Za-z0-9._\-]+)\s+uptime\s+is\b", out, re.MULTILINE)
     uptime = regex_first_group(r"uptime\s+is\s+(.+)", out, re.IGNORECASE)
@@ -283,14 +283,14 @@ def parse_show_version(text: str) -> Dict[str, Any]:
 
 
 def parse_show_env(text: str) -> Dict[str, Any]:
-    """Parsea la salida de 'show env all' (ventiladores, temperatura, PSU)."""
+    """Parse 'show env all' output (fans, temperature, PSU)."""
     out = text or ""
     if not out or is_ios_cli_error(out):
         return {
-            "fan_status": "N/D",
-            "temperature_status": "N/D",
+            "fan_status": "N/A",
+            "temperature_status": "N/A",
             "temperature_c": None,
-            "psu_status": "N/D",
+            "psu_status": "N/A",
             "issues": [],
         }
 
@@ -307,7 +307,7 @@ def parse_show_env(text: str) -> Dict[str, Any]:
         psu_status = table_psu.group(1).strip() if table_psu else "OK"
 
     issues: List[str] = []
-    for label, val in (("Ventilador", fan_status), ("Temperatura", temp_status), ("Fuente PSU", psu_status)):
+    for label, val in (("Fan", fan_status), ("Temperature", temp_status), ("PSU", psu_status)):
         up = val.upper()
         if any(bad in up for bad in ("FAULT", "FAIL", "RED", "CRIT", "BAD")):
             issues.append(f"{label}: {val}")
@@ -315,7 +315,7 @@ def parse_show_env(text: str) -> Dict[str, Any]:
             issues.append(f"{label}: {val}")
 
     if temp_c is not None and temp_c >= 65:
-        issues.append(f"Temperatura elevada ({temp_c} C)")
+        issues.append(f"Elevated temperature ({temp_c} C)")
 
     return {
         "fan_status": fan_status.strip(),
@@ -327,7 +327,7 @@ def parse_show_env(text: str) -> Dict[str, Any]:
 
 
 def parse_cpu(text: str) -> Dict[str, Any]:
-    """Parsea 'show processes cpu | include CPU'."""
+    """Parse 'show processes cpu | include CPU'."""
     match = _CPU_LINE_RE.search(text or "")
     if not match:
         return {"cpu_5s": None, "cpu_1m": None, "cpu_5m": None}
@@ -339,7 +339,7 @@ def parse_cpu(text: str) -> Dict[str, Any]:
 
 
 def parse_memory(text: str) -> Dict[str, Any]:
-    """Parsea 'show processes memory summary' o 'show processes memory'."""
+    """Parse 'show processes memory summary' or 'show processes memory'."""
     match = _MEMORY_LINE_RE.search(text or "")
     if not match:
         return {"total_bytes": None, "used_bytes": None, "free_bytes": None, "usage_pct": None}
@@ -357,8 +357,8 @@ def parse_memory(text: str) -> Dict[str, Any]:
 
 def parse_power_inline(text: str) -> Dict[str, Any]:
     """
-    Parsea 'show power inline' (crucial en Cisco Catalyst 2960-S PoE).
-    Extrae presupuesto total, usado, disponible, puertos alimentados y fallas PoE.
+    Parse 'show power inline' (crucial on Cisco Catalyst 2960-S PoE).
+    Extracts total budget, used, remaining, powered ports, and PoE faults.
     """
     out = text or ""
     if not out or is_ios_cli_error(out):
@@ -420,7 +420,7 @@ def parse_power_inline(text: str) -> Dict[str, Any]:
 
 
 def parse_interfaces_status(text: str) -> Dict[str, Any]:
-    """Parsea 'show interfaces status' para contar estados, uplinks 10G, half-duplex y puertos."""
+    """Parse 'show interfaces status' to count states, 10G uplinks, half-duplex, and ports."""
     out = text or ""
     counts = {
         "total": 0,
@@ -516,7 +516,7 @@ def parse_interfaces_status(text: str) -> Dict[str, Any]:
 
 
 def parse_ip_int_brief(text: str) -> List[Dict[str, str]]:
-    """Extrae interfaces L3/SVI con dirección IPv4 asignada desde 'show ip interface brief'."""
+    """Extract L3/SVI interfaces with an assigned IPv4 address from 'show ip interface brief'."""
     ips: List[Dict[str, str]] = []
     for raw_line in (text or "").splitlines():
         m = _IP_INT_BRIEF_RE.match(raw_line.strip())
@@ -534,8 +534,8 @@ def parse_ip_int_brief(text: str) -> List[Dict[str, str]]:
 
 def parse_interface_errors(text: str) -> List[Dict[str, Any]]:
     """
-    Parsea 'show interfaces counters errors' (dos bloques en Catalyst IOS) y devuelve
-    los puertos que acumulan errores > 0 ordenados de mayor a menor.
+    Parse 'show interfaces counters errors' (two blocks on Catalyst IOS) and return
+    ports with error totals > 0 sorted descending.
     """
     port_totals: Dict[str, Dict[str, int]] = {}
 
@@ -571,7 +571,7 @@ def parse_interface_errors(text: str) -> List[Dict[str, Any]]:
 
 
 def parse_err_disabled(text: str) -> List[Dict[str, str]]:
-    """Parsea 'show interfaces status err-disabled'."""
+    """Parse 'show interfaces status err-disabled'."""
     results: List[Dict[str, str]] = []
     for raw_line in (text or "").splitlines():
         m = _ERR_DISABLED_RE.match(raw_line.strip())
@@ -581,7 +581,7 @@ def parse_err_disabled(text: str) -> List[Dict[str, str]]:
 
 
 def parse_vlan_brief(text: str) -> Dict[str, Any]:
-    """Parsea 'show vlan brief' incluyendo puertos asignados y VLANs suspendidas."""
+    """Parse 'show vlan brief' including assigned ports and suspended VLANs."""
     vlans: List[Dict[str, Any]] = []
     suspended: List[Dict[str, str]] = []
     current_vlan: Optional[Dict[str, Any]] = None
@@ -610,7 +610,7 @@ def parse_vlan_brief(text: str) -> Dict[str, Any]:
             if status != "active":
                 suspended.append({"id": str(vid), "name": m.group(2), "status": status})
         elif current_vlan is not None and raw_line.startswith((" ", "\t")):
-            # Continuación de lista de puertos en líneas siguientes
+            # Continuation of port list on subsequent lines
             extra_ports = [p.strip() for p in stripped.split(",") if p.strip()]
             if extra_ports and all(_PORT_CANON_RE.match(p) for p in extra_ports):
                 current_vlan["ports"].extend(extra_ports)
@@ -623,16 +623,16 @@ def parse_vlan_brief(text: str) -> Dict[str, Any]:
 
 
 def parse_stp_summary(text: str) -> Dict[str, Any]:
-    """Parsea 'show spanning-tree summary'."""
+    """Parse 'show spanning-tree summary'."""
     out = text or ""
     if not out or is_ios_cli_error(out):
         return {}
-    mode = regex_first_group(r"Switch\s+is\s+in\s+(.+?)\s+mode", out, re.IGNORECASE) or "Desconocido"
+    mode = regex_first_group(r"Switch\s+is\s+in\s+(.+?)\s+mode", out, re.IGNORECASE) or "Unknown"
     root_vlans = regex_first_group(r"Root\s+bridge\s+for:[ \t]*([^\r\n]+)", out, re.IGNORECASE)
     total_match = _STP_TOTAL_RE.search(out)
     return {
         "mode": mode.strip(),
-        "root_for": root_vlans.strip() if root_vlans else "Ninguna",
+        "root_for": root_vlans.strip() if root_vlans else "None",
         "blocking": int(total_match.group(1)) if total_match else 0,
         "listening": int(total_match.group(2)) if total_match else 0,
         "learning": int(total_match.group(3)) if total_match else 0,
@@ -642,7 +642,7 @@ def parse_stp_summary(text: str) -> Dict[str, Any]:
 
 
 def parse_cdp_neighbors(text: str) -> List[Dict[str, str]]:
-    """Parsea 'show cdp neighbors' (incluyendo líneas partidas cuando Device ID es largo)."""
+    """Parse 'show cdp neighbors' (including wrapped lines when Device ID is long)."""
     neighbors: List[Dict[str, str]] = []
     pending_device = ""
     for raw_line in (text or "").splitlines():
@@ -651,7 +651,7 @@ def parse_cdp_neighbors(text: str) -> List[Dict[str, str]]:
             continue
         m = _CDP_ROW_RE.match(stripped)
         if m:
-            dev_id = (m.group(1) or pending_device or "Vecino").strip()
+            dev_id = (m.group(1) or pending_device or "Neighbor").strip()
             neighbors.append(
                 {
                     "device_id": dev_id,
@@ -668,7 +668,7 @@ def parse_cdp_neighbors(text: str) -> List[Dict[str, str]]:
 
 
 def parse_lldp_neighbors(text: str) -> List[Dict[str, str]]:
-    """Parsea 'show lldp neighbors' (estándar IEEE 802.1AB multi-vendor)."""
+    """Parse 'show lldp neighbors' (multi-vendor IEEE 802.1AB standard)."""
     if not text or is_ios_cli_error(text):
         return []
     neighbors: List[Dict[str, str]] = []
@@ -679,7 +679,7 @@ def parse_lldp_neighbors(text: str) -> List[Dict[str, str]]:
             continue
         m = _LLDP_ROW_RE.match(stripped)
         if m:
-            dev_id = (m.group(1) or pending_device or "Vecino-LLDP").strip()
+            dev_id = (m.group(1) or pending_device or "LLDP-Neighbor").strip()
             neighbors.append(
                 {
                     "device_id": dev_id,
@@ -699,7 +699,7 @@ def merge_neighbors(
     cdp: Sequence[Dict[str, str]],
     lldp: Sequence[Dict[str, str]],
 ) -> List[Dict[str, str]]:
-    """Combina vecinos CDP y LLDP evitando duplicados por (puerto_local, device_id)."""
+    """Merge CDP and LLDP neighbors deduplicating by (local_port, device_id)."""
     merged: List[Dict[str, str]] = []
     seen: Set[Tuple[str, str]] = set()
     for entry in (*cdp, *lldp):
@@ -715,7 +715,7 @@ def merge_neighbors(
 
 
 def parse_logging(text: str, max_lines: int = 30) -> Dict[str, Any]:
-    """Extrae las últimas líneas del buffer de logging y clasifica eventos críticos."""
+    """Extract recent lines from the logging buffer and classify critical events."""
     raw_lines = [
         ln.strip()
         for ln in (text or "").splitlines()
@@ -734,13 +734,13 @@ def parse_logging(text: str, max_lines: int = 30) -> Dict[str, Any]:
 
 
 # =============================================================================
-# PARSERS FASE 1: VLANS_TRUNKS, MAC_TABLE Y STP AVANZADO
+# PHASE 1 PARSERS: VLANS_TRUNKS, MAC_TABLE, AND ADVANCED STP
 # =============================================================================
 
 def parse_interfaces_trunk(text: str) -> Dict[str, Any]:
     """
-    Parsea las 4 tablas de 'show interfaces trunk':
-    modo/encapsulación/nativa, VLANs permitidas, VLANs activas y VLANs en forwarding.
+    Parse the 4 tables of 'show interfaces trunk':
+    mode/encapsulation/native VLAN, allowed VLANs, active VLANs, and forwarding VLANs.
     """
     out = text or ""
     if not out or is_ios_cli_error(out):
@@ -826,7 +826,7 @@ def parse_interfaces_trunk(text: str) -> Dict[str, Any]:
 
 
 def parse_vtp_status(text: str) -> Dict[str, Any]:
-    """Parsea 'show vtp status' (modo operativo, dominio, revisión y VLANs)."""
+    """Parse 'show vtp status' (operating mode, domain, revision, and VLANs)."""
     out = text or ""
     if not out or is_ios_cli_error(out):
         return {}
@@ -837,7 +837,7 @@ def parse_vtp_status(text: str) -> Dict[str, Any]:
     if not mode and not rev_str:
         return {}
     return {
-        "mode": mode or "Desconocido",
+        "mode": mode or "Unknown",
         "domain": domain,
         "revision": int(rev_str) if rev_str.isdigit() else 0,
         "existing_vlans": int(existing_str) if existing_str.isdigit() else None,
@@ -845,7 +845,7 @@ def parse_vtp_status(text: str) -> Dict[str, Any]:
 
 
 def parse_mac_count(text: str) -> Dict[str, Any]:
-    """Parsea 'show mac address-table count' (IOS 15/XE) o 'show mac-address-table count' (IOS 12.2)."""
+    """Parse 'show mac address-table count' (IOS 15/XE) or 'show mac-address-table count' (IOS 12.2)."""
     out = text or ""
     if not out or is_ios_cli_error(out):
         return {
@@ -943,10 +943,10 @@ def parse_mac_table(
     multi_mac_threshold: int = 5,
 ) -> Dict[str, Any]:
     """
-    Parsea 'show mac address-table dynamic' detectando:
-    - Puertos de acceso (no-trunk, no Port-Channel) con > `multi_mac_threshold` MACs
-      (posible mini-switch/hub no autorizado).
-    - MACs duplicadas en más de un puerto dentro de la misma VLAN (bucle / flapping).
+    Parse 'show mac address-table dynamic', detecting:
+    - Access ports (non-trunk, non-Port-Channel) with > `multi_mac_threshold` MACs
+      (possible unauthorized mini-switch/hub).
+    - Duplicate MACs on more than one port within the same VLAN (loop / flapping).
     """
     out = text or ""
     if not out or is_ios_cli_error(out):
@@ -1018,7 +1018,7 @@ def parse_mac_table(
 
 
 def parse_port_security(text: str) -> Dict[str, Any]:
-    """Parsea 'show port-security' identificando puertos asegurados y violaciones activas."""
+    """Parse 'show port-security' identifying secured ports and active violations."""
     out = text or ""
     if not out or is_ios_cli_error(out):
         return {
@@ -1055,7 +1055,7 @@ def parse_port_security(text: str) -> Dict[str, Any]:
 
 
 def parse_stp_root(text: str) -> List[Dict[str, Any]]:
-    """Parsea 'show spanning-tree root' extrayendo Root ID, costo y Root Port por VLAN."""
+    """Parse 'show spanning-tree root' extracting Root ID, cost, and Root Port per VLAN."""
     out = text or ""
     if not out or is_ios_cli_error(out):
         return []
@@ -1081,7 +1081,7 @@ def parse_stp_root(text: str) -> List[Dict[str, Any]]:
 
 
 def parse_stp_inconsistent(text: str) -> List[Dict[str, str]]:
-    """Parsea 'show spanning-tree inconsistentports' (PVID_Inc, Root_Inc, Loop_Inc)."""
+    """Parse 'show spanning-tree inconsistentports' (PVID_Inc, Root_Inc, Loop_Inc)."""
     out = text or ""
     if not out or is_ios_cli_error(out):
         return []
@@ -1109,8 +1109,8 @@ def parse_stp_detail_tcn(
     min_changes_warn: int = 10,
 ) -> Dict[str, Any]:
     """
-    Parsea 'show spanning-tree detail' (o su variante filtrada con pipe) para detectar
-    tormentas o cambios frecuentes de topología (TCN) recientes por VLAN.
+    Parse 'show spanning-tree detail' (or its piped variant) to detect recent
+    topology change storms or frequent TCN events per VLAN.
     """
     out = text or ""
     if not out or is_ios_cli_error(out):
@@ -1173,7 +1173,7 @@ def parse_stp_detail_tcn(
 
 
 # =============================================================================
-# PARSERS FASE 2: ETHERCHANNEL/LACP, OPTICA SFP (DOM), POE POLICE Y DHCP/L3
+# PHASE 2 PARSERS: ETHERCHANNEL/LACP, SFP OPTICS (DOM), POE POLICE, AND DHCP/L3
 # =============================================================================
 
 _ETHERCHANNEL_ROW_RE = re.compile(
@@ -1224,8 +1224,8 @@ _ARP_ROW_RE = re.compile(
 
 def parse_etherchannel_summary(text: str) -> List[Dict[str, Any]]:
     """
-    Parsea 'show etherchannel summary' detectando grupos LAG/LACP/PAgP,
-    estado del Port-Channel (SU/SD/RU/RD) y miembros caídos o suspendidos.
+    Parse 'show etherchannel summary', detecting LAG/LACP/PAgP groups,
+    Port-Channel state (SU/SD/RU/RD), and down or suspended members.
     """
     out = text or ""
     if not out or is_ios_cli_error(out):
@@ -1282,7 +1282,7 @@ def parse_etherchannel_summary(text: str) -> List[Dict[str, Any]]:
 
 
 def _parse_dom_number(raw: str) -> Tuple[Optional[float], str]:
-    """Extrae valor numérico y marcador de alarma opcional (++/+/-/--) en DOM."""
+    """Extract numeric value and optional alarm marker (++/+/-/--) from DOM output."""
     tok = (raw or "").strip()
     if not tok or tok.upper() == "N/A":
         return None, ""
@@ -1300,8 +1300,8 @@ def _parse_dom_number(raw: str) -> Tuple[Optional[float], str]:
 
 def parse_transceiver_detail(text: str) -> List[Dict[str, Any]]:
     """
-    Parsea 'show interfaces transceiver detail' y la tabla compacta
-    'show interfaces transceiver' (DOM/DDM óptico de módulos SFP/SFP+).
+    Parse 'show interfaces transceiver detail' and the compact table
+    'show interfaces transceiver' (SFP/SFP+ optical DOM/DDM).
     """
     out = text or ""
     if not out or is_ios_cli_error(out):
@@ -1339,13 +1339,13 @@ def parse_transceiver_detail(text: str) -> List[Dict[str, Any]]:
             continue
         low = line.lower()
 
-        # Detectar tabla compacta ('show interfaces transceiver')
+        # Detect compact table ('show interfaces transceiver')
         if "temp" in low and "tx" in low and "rx" in low:
             is_compact = True
             section = "compact"
             continue
 
-        # Detectar encabezados de secciones en 'show interfaces transceiver detail'
+        # Detect section headers in 'show interfaces transceiver detail'
         if "temperature" in low and ("threshold" in low or "high alarm" in low or "celsius" in low or "port" in low):
             is_compact = False
             section = "temp"
@@ -1386,11 +1386,11 @@ def parse_transceiver_detail(text: str) -> List[Dict[str, Any]]:
                 ("RX", rx_val, rx_mk, "dBm"),
             ):
                 if mk in ("++", "--"):
-                    escalate(entry, "CRIT", f"{lbl} en alarma ({val} {unit})")
+                    escalate(entry, "CRIT", f"{lbl} alarm ({val} {unit})")
                 elif mk in ("+", "-"):
-                    escalate(entry, "WARN", f"{lbl} en advertencia ({val} {unit})")
+                    escalate(entry, "WARN", f"{lbl} warning ({val} {unit})")
             if rx_val is not None and rx_val <= -20.0 and not rx_mk:
-                escalate(entry, "WARN", f"RX optica debil ({rx_val} dBm)")
+                escalate(entry, "WARN", f"Weak optical RX ({rx_val} dBm)")
             continue
 
         if section in ("temp", "voltage", "tx", "rx"):
@@ -1405,10 +1405,10 @@ def parse_transceiver_detail(text: str) -> List[Dict[str, Any]]:
             lo_alarm, _ = _parse_dom_number(md.group(6))
 
             field_map = {
-                "temp": ("temp_c", "Temperatura SFP", "C"),
-                "voltage": ("voltage_v", "Voltaje SFP", "V"),
-                "tx": ("tx_dbm", "TX optica", "dBm"),
-                "rx": ("rx_dbm", "RX optica", "dBm"),
+                "temp": ("temp_c", "SFP Temperature", "C"),
+                "voltage": ("voltage_v", "SFP Voltage", "V"),
+                "tx": ("tx_dbm", "Optical TX", "dBm"),
+                "rx": ("rx_dbm", "Optical RX", "dBm"),
             }
             key_name, label, unit = field_map[section]
             entry[key_name] = val
@@ -1416,15 +1416,15 @@ def parse_transceiver_detail(text: str) -> List[Dict[str, Any]]:
             if val is None:
                 continue
             if marker in ("++", "--") or (hi_alarm is not None and val >= hi_alarm) or (lo_alarm is not None and val <= lo_alarm):
-                escalate(entry, "CRIT", f"{label} fuera de umbral critico ({val} {unit})")
+                escalate(entry, "CRIT", f"{label} outside critical threshold ({val} {unit})")
             elif marker in ("+", "-") or (hi_warn is not None and val >= hi_warn) or (lo_warn is not None and val <= lo_warn):
-                escalate(entry, "WARN", f"{label} en umbral de alerta ({val} {unit})")
+                escalate(entry, "WARN", f"{label} at warning threshold ({val} {unit})")
 
     return list(by_port.values())[:24]
 
 
 def parse_power_inline_police(text: str) -> Dict[str, Any]:
-    """Parsea 'show power inline police' detectando sobreconsumos PoE (overdrawn)."""
+    """Parse 'show power inline police' detecting PoE overdraw events."""
     out = text or ""
     if not out or is_ios_cli_error(out):
         return {
@@ -1468,7 +1468,7 @@ def parse_power_inline_police(text: str) -> Dict[str, Any]:
 
 
 def parse_ip_default_gateway(text: str) -> str:
-    """Extrae la puerta de enlace por defecto desde 'show ip default-gateway' o 'show ip route'."""
+    """Extract the default gateway from 'show ip default-gateway' or 'show ip route'."""
     out = text or ""
     if not out or is_ios_cli_error(out):
         return ""
@@ -1498,8 +1498,8 @@ def parse_ip_default_gateway(text: str) -> str:
 
 def parse_dhcp_snooping(text: str) -> Dict[str, Any]:
     """
-    Parsea 'show ip dhcp snooping' detectando si está activo, VLANs operativas
-    y lista de puertos trusted/untrusted.
+    Parse 'show ip dhcp snooping', detecting whether it is enabled, operational
+    VLANs, and the list of trusted/untrusted ports.
     """
     out = text or ""
     if not out or is_ios_cli_error(out):
@@ -1557,7 +1557,7 @@ def parse_dhcp_snooping(text: str) -> Dict[str, Any]:
 
 
 def parse_dhcp_snooping_stats(text: str) -> Dict[str, Any]:
-    """Parsea 'show ip dhcp snooping statistics'."""
+    """Parse 'show ip dhcp snooping statistics'."""
     out = text or ""
     if not out or is_ios_cli_error(out):
         return {"forwarded": 0, "dropped": 0, "dropped_untrusted": 0}
@@ -1572,7 +1572,7 @@ def parse_dhcp_snooping_stats(text: str) -> Dict[str, Any]:
 
 
 def parse_dai_stats(text: str) -> Dict[str, Any]:
-    """Parsea 'show ip arp inspection statistics' (Dynamic ARP Inspection)."""
+    """Parse 'show ip arp inspection statistics' (Dynamic ARP Inspection)."""
     out = text or ""
     if not out or is_ios_cli_error(out):
         return {
@@ -1609,7 +1609,7 @@ def parse_dai_stats(text: str) -> Dict[str, Any]:
 
 
 def parse_arp_table(text: str) -> Dict[str, Any]:
-    """Parsea 'show ip arp' / 'show arp' identificando entradas incompletas y MACs con múltiples IPs."""
+    """Parse 'show ip arp' / 'show arp', identifying incomplete entries and multi-IP MACs."""
     out = text or ""
     if not out or is_ios_cli_error(out):
         return {

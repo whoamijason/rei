@@ -1,10 +1,10 @@
 """
-REI - Contrato Base para Perfiles de Switches y Categorías de Problema (plugins/switches/base.py)
+REI - Base Contract for Switch Profiles and Issue Categories (plugins/switches/base.py)
 
-Define la abstracción ISwitchProfile (patrón Strategy + Template Method), las
-categorías canónicas de diagnóstico, el registro de ejecución de comandos con
-soporte de fallbacks/cotas de consola serial y la fábrica normalizada del
-esquema `switch_audit` (versión 2, aditiva y retrocompatible).
+Defines the ISwitchProfile abstraction (Strategy + Template Method pattern),
+canonical troubleshooting categories, CLI command execution tracking with
+fallback and serial-console bounds, and the normalized `switch_audit` v2
+schema factory (additive and backward-compatible).
 """
 
 from abc import ABC, abstractmethod
@@ -47,12 +47,12 @@ _GENERIC_CLI_ERROR_TOKENS: Final[Tuple[str, ...]] = (
     "unrecognized command",
     "error: bad command",
     "invalid parameter",
-    "[error ejecutando",
+    "[error executing",
 )
 
 
 class SwitchCategory(str, Enum):
-    """Categorías canónicas de resolución de problemas para switches gestionables."""
+    """Canonical troubleshooting categories for managed switches."""
 
     GENERAL = "GENERAL"
     VLANS_TRUNKS = "VLANS_TRUNKS"
@@ -64,7 +64,7 @@ class SwitchCategory(str, Enum):
 
 
 class CommandExecStatus(str, Enum):
-    """Estado de ejecución de un comando de solo lectura sobre la consola CLI."""
+    """Execution status of a read-only CLI command over the serial console."""
 
     OK = "ok"
     PREFETCHED = "prefetched"
@@ -75,39 +75,39 @@ class CommandExecStatus(str, Enum):
 
 @runtime_checkable
 class SerialConnectionProtocol(Protocol):
-    """Contrato estructural mínimo esperado de una conexión CLI (Netmiko o mock)."""
+    """Minimal structural contract expected from a CLI connection (Netmiko or mock)."""
 
     def send_command(self, command_string: str, **kwargs: Any) -> str:
-        """Envía un comando de solo lectura y retorna su salida de texto."""
+        """Sends a read-only command and returns its text output."""
         ...
 
 
-# Categorías expuestas en el menú OLED TIPO PROBLEMA (7 categorías completas Fase 1 + Fase 2).
+# Categories exposed in the OLED ISSUE TYPE menu (all 7 Phase 1 + Phase 2 categories).
 SWITCH_MENU_CATEGORIES: Tuple[Tuple[str, str, str], ...] = (
-    (SwitchCategory.GENERAL.value, "PROBLEMAS GENERALES", "SWITCH"),
-    (SwitchCategory.VLANS_TRUNKS.value, "VLANS Y TRUNKS", "NETWORK"),
-    (SwitchCategory.MAC_TABLE.value, "TABLA MAC / SEG.", "LOCK"),
-    (SwitchCategory.STP.value, "BUCLES Y STP", "UPDATE"),
-    (SwitchCategory.INTERFACES.value, "PUERTOS Y ENLACES", "SERIAL"),
-    (SwitchCategory.POE.value, "POE Y ENERGIA", "POWER"),
-    (SwitchCategory.DHCP_L3.value, "DHCP, ARP Y L3", "IP"),
+    (SwitchCategory.GENERAL.value, "GENERAL ISSUES", "SWITCH"),
+    (SwitchCategory.VLANS_TRUNKS.value, "VLANS & TRUNKS", "NETWORK"),
+    (SwitchCategory.MAC_TABLE.value, "MAC TABLE / SEC.", "LOCK"),
+    (SwitchCategory.STP.value, "LOOPS & STP", "UPDATE"),
+    (SwitchCategory.INTERFACES.value, "PORTS & LINKS", "SERIAL"),
+    (SwitchCategory.POE.value, "POE & POWER", "POWER"),
+    (SwitchCategory.DHCP_L3.value, "DHCP, ARP & L3", "IP"),
 )
 
 _CATEGORY_LABELS: Dict[str, str] = {
-    SwitchCategory.GENERAL.value: "PROBLEMAS GENERALES",
-    SwitchCategory.VLANS_TRUNKS.value: "VLANS Y TRUNKS",
-    SwitchCategory.MAC_TABLE.value: "TABLA MAC / SEG.",
-    SwitchCategory.STP.value: "BUCLES Y STP",
-    SwitchCategory.INTERFACES.value: "PUERTOS Y ENLACES",
-    SwitchCategory.POE.value: "POE Y ENERGIA",
-    SwitchCategory.DHCP_L3.value: "DHCP, ARP Y L3",
+    SwitchCategory.GENERAL.value: "GENERAL ISSUES",
+    SwitchCategory.VLANS_TRUNKS.value: "VLANS & TRUNKS",
+    SwitchCategory.MAC_TABLE.value: "MAC TABLE / SEC.",
+    SwitchCategory.STP.value: "LOOPS & STP",
+    SwitchCategory.INTERFACES.value: "PORTS & LINKS",
+    SwitchCategory.POE.value: "POE & POWER",
+    SwitchCategory.DHCP_L3.value: "DHCP, ARP & L3",
 }
 
 
 def normalize_switch_category(category: Optional[Union[str, SwitchCategory]]) -> str:
     """
-    Normaliza cualquier texto o enum de categoría de problema de switch a su
-    clave canónica. Por defecto colapsa a 'GENERAL' (PROBLEMAS GENERALES).
+    Normalizes any switch issue category string or enum to its canonical key.
+    Defaults to 'GENERAL' (GENERAL ISSUES).
     """
     if isinstance(category, SwitchCategory):
         return category.value
@@ -122,6 +122,7 @@ def normalize_switch_category(category: Optional[Union[str, SwitchCategory]]) ->
         or "CAM" in token
         or "PORT_SEC" in token
         or "PORT-SEC" in token
+        or "PORT SEC" in token
         or "PORTSEC" in token
     ):
         return SwitchCategory.MAC_TABLE.value
@@ -139,6 +140,8 @@ def normalize_switch_category(category: Optional[Union[str, SwitchCategory]]) ->
         return SwitchCategory.DHCP_L3.value
     if (
         "PUERTO" in token
+        or "PORT" in token
+        or "LINK" in token
         or "INTERFA" in token
         or "CRC" in token
         or "LACP" in token
@@ -152,15 +155,15 @@ def normalize_switch_category(category: Optional[Union[str, SwitchCategory]]) ->
 
 
 def get_switch_category_label(category: Optional[Union[str, SwitchCategory]]) -> str:
-    """Devuelve el nombre legible en español para una categoría canónica."""
+    """Returns the human-readable display label for a canonical category."""
     norm = normalize_switch_category(category)
-    return _CATEGORY_LABELS.get(norm, "PROBLEMAS GENERALES")
+    return _CATEGORY_LABELS.get(norm, "GENERAL ISSUES")
 
 
 def sanitize_credentials_from_text(text: str, secrets: Sequence[Optional[str]]) -> str:
     """
-    Elimina cualquier ocurrencia accidental de contraseñas o secretos del texto
-    capturado de consola antes de guardarlo en reportes o enviarlo a IA.
+    Strips any accidental occurrence of passwords or secrets from captured
+    console output before storing reports or querying AI.
     """
     cleaned = text or ""
     for secret in secrets:
@@ -175,9 +178,9 @@ def truncate_command_output(
     max_bytes: int = 32768,
 ) -> Tuple[str, bool]:
     """
-    Acota la salida cruda de consola por líneas y bytes UTF-8 para proteger la
-    memoria de la Raspberry Pi Zero 2 W y los reportes en enlaces de 9600 bps.
-    Devuelve (texto_acotado, fue_truncado).
+    Caps raw console output by line count and UTF-8 bytes to protect Raspberry Pi
+    Zero 2 W memory and report payloads over 9600 bps serial links.
+    Returns (bounded_text, was_truncated).
     """
     cleaned = text or ""
     truncated = False
@@ -199,7 +202,7 @@ def truncate_command_output(
 
 @dataclass(frozen=True)
 class SwitchCommand:
-    """Definición inmutable de un comando de solo lectura ejecutado sobre un switch."""
+    """Immutable definition of a read-only command executed on a switch."""
 
     key: str
     command: str
@@ -214,7 +217,7 @@ class SwitchCommand:
 
 @dataclass(frozen=True)
 class CommandExecutionRecord:
-    """Trazabilidad estructurada del resultado de ejecución de un SwitchCommand."""
+    """Structured execution trace for a SwitchCommand."""
 
     key: str
     command_requested: str
@@ -225,7 +228,7 @@ class CommandExecutionRecord:
     error_detail: str = ""
 
     def to_dict(self) -> Dict[str, Any]:
-        """Serializa el registro de ejecución para incluirlo en switch_audit."""
+        """Serializes the execution record for inclusion in switch_audit."""
         return {
             "key": self.key,
             "command_requested": self.command_requested,
@@ -239,7 +242,7 @@ class CommandExecutionRecord:
 
 @dataclass(frozen=True)
 class Finding:
-    """Hallazgo estructurado normalizado entre todos los fabricantes de switches."""
+    """Normalized structured finding across all switch vendors."""
 
     severity: str  # "INFO" | "WARN" | "CRIT"
     area: str
@@ -247,7 +250,7 @@ class Finding:
     recommendation: str = ""
 
     def to_dict(self) -> Dict[str, str]:
-        """Serializa el hallazgo preservando el formato esperado por reportes e IA."""
+        """Serializes the finding in the format expected by reports and AI."""
         payload: Dict[str, str] = {
             "severity": self.severity,
             "area": self.area,
@@ -260,8 +263,8 @@ class Finding:
 
 class FindingsCollector:
     """
-    Acumulador reutilizable de hallazgos que calcula automáticamente la
-    severidad global ('OK' | 'WARN' | 'CRIT') de forma uniforme entre perfiles.
+    Reusable finding accumulator that uniformly computes the overall severity
+    ('OK' | 'WARN' | 'CRIT') across all vendor profiles.
     """
 
     def __init__(self) -> None:
@@ -284,7 +287,7 @@ class FindingsCollector:
         message: str,
         recommendation: str = "",
     ) -> None:
-        """Agrega un hallazgo y escala el estado global si corresponde."""
+        """Appends a finding and escalates overall status when appropriate."""
         norm_sev = self._normalize_severity(severity)
         finding = Finding(
             severity=norm_sev,
@@ -298,16 +301,16 @@ class FindingsCollector:
 
     @property
     def overall_status(self) -> str:
-        """Estado global resultante ('OK', 'WARN' o 'CRIT')."""
+        """Resulting overall status ('OK', 'WARN', or 'CRIT')."""
         return self._overall_status
 
     @property
     def findings(self) -> Tuple[Finding, ...]:
-        """Tupla inmutable de hallazgos registrados."""
+        """Immutable tuple of recorded findings."""
         return tuple(self._findings)
 
     def to_list(self) -> List[Dict[str, str]]:
-        """Devuelve la lista de diccionarios serializables para switch_audit."""
+        """Returns the list of serializable dicts for switch_audit."""
         return [item.to_dict() for item in self._findings]
 
     def __len__(self) -> int:
@@ -326,8 +329,8 @@ def build_empty_switch_audit(
     support_notice: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
-    Construye el diccionario base normalizado `switch_audit` (versión 2) garantizando
-    las mismas claves estructurales en todos los perfiles y compatibilidad aditiva.
+    Builds the normalized base `switch_audit` (version 2) dictionary, ensuring
+    identical structural keys across all profiles and additive compatibility.
     """
     ctx = context or {}
     norm_cat = normalize_switch_category(category)
@@ -364,7 +367,7 @@ def build_empty_switch_audit(
             "uptime": "",
             "reload_reason": "",
             "stack_count": 1,
-            "management_ip": "N/D",
+            "management_ip": "N/A",
             "management_interfaces": [],
         },
         "health": {
@@ -408,7 +411,7 @@ def build_empty_switch_audit(
 
 @dataclass
 class SwitchAuditOutcome:
-    """Resultado normalizado devuelto por un perfil tras auditar un switch."""
+    """Normalized outcome returned by a switch profile after auditing a switch."""
 
     vendor_id: str
     vendor_name: str
@@ -424,61 +427,61 @@ class SwitchAuditOutcome:
 
 class ISwitchProfile(ABC):
     """
-    Interfaz base para perfiles de fabricante de switches gestionables.
-    Cada fabricante implementa sus regex de identificación, baterías de comandos
-    de solo lectura por categoría y parsers estructurados.
+    Base interface for managed switch vendor profiles.
+    Each vendor implements identification regexes, per-category read-only
+    command batteries, and structured output parsers.
     """
 
     @property
     @abstractmethod
     def vendor_id(self) -> str:
-        """Identificador interno del perfil (ej. 'cisco_ios', 'tplink_jetstream')."""
+        """Internal profile identifier (e.g. 'cisco_ios', 'tplink_jetstream')."""
         pass
 
     @property
     @abstractmethod
     def display_name(self) -> str:
-        """Nombre corto para UI OLED y reportes (ej. 'CISCO IOS / XE')."""
+        """Short display name for OLED UI and reports (e.g. 'CISCO IOS / XE')."""
         pass
 
     @property
     @abstractmethod
     def netmiko_device_type(self) -> str:
-        """Tipo de dispositivo Netmiko para conexión serial."""
+        """Netmiko device_type used for serial connections."""
         pass
 
     @property
     def preferred_baudrates(self) -> Tuple[int, ...]:
-        """Orden preferido de baudrates para este fabricante."""
+        """Preferred baudrate probe order for this vendor."""
         return (9600, 115200, 38400)
 
     @property
     def probe_commands(self) -> Tuple[str, ...]:
-        """Comandos inofensivos de solo lectura para identificación activa (Fase 3)."""
+        """Safe read-only commands used for active vendor identification (Phase 3)."""
         return ("show version",)
 
     @property
     def supported_categories(self) -> Tuple[str, ...]:
-        """Categorías con batería de comandos declarada por este perfil."""
+        """Categories with a command battery declared by this profile."""
         return (SwitchCategory.GENERAL.value,)
 
     def supports_category(self, category: Optional[Union[str, SwitchCategory]]) -> bool:
-        """Indica si el perfil declara soporte (completo o parcial) para la categoría."""
+        """Returns True if the profile declares support (full or partial) for the category."""
         norm = normalize_switch_category(category)
         return norm in self.supported_categories
 
     def get_category_support_level(self, category: Optional[Union[str, SwitchCategory]]) -> str:
         """
-        Nivel de soporte del perfil para la categoría solicitada:
-        'full' (parsers dedicados), 'partial' (comandos CLI + análisis parcial/IA)
-        o 'fallback' (degradación a batería genérica).
+        Profile support level for the requested category:
+        'full' (dedicated parsers), 'partial' (CLI commands + partial/AI analysis),
+        or 'fallback' (degraded generic battery).
         """
         return "full" if self.supports_category(category) else "fallback"
 
     def is_cli_error(self, output: str) -> bool:
         """
-        Determina si el texto devuelto por el switch corresponde a un rechazo de
-        comando por sintaxis, autorización o falta de soporte en ese modelo.
+        Determines whether the text returned by the switch is a CLI command
+        rejection due to syntax, authorization, or unsupported model feature.
         """
         low = (output or "").strip().lower()
         if not low:
@@ -487,16 +490,16 @@ class ISwitchProfile(ABC):
 
     @abstractmethod
     def match_passive(self, banner: str, prompt: str = "") -> float:
-        """Puntuación [0.0..1.0] de coincidencia pasiva usando banner y prompt."""
+        """Passive match confidence score [0.0..1.0] using banner and prompt."""
         pass
 
     @abstractmethod
     def match_probe_output(self, output: str) -> float:
-        """Puntuación [0.0..1.0] tras evaluar la salida de una sonda de solo lectura."""
+        """Confidence score [0.0..1.0] after evaluating safe probe output."""
         pass
 
     def get_identity_commands(self) -> List[SwitchCommand]:
-        """Comandos mínimos de identidad reutilizados por cualquier categoría."""
+        """Minimal identity commands reused across every category."""
         return []
 
     def get_category_commands(
@@ -504,7 +507,7 @@ class ISwitchProfile(ABC):
         category: str = SwitchCategory.GENERAL.value,
         is_privileged: bool = True,
     ) -> List[SwitchCommand]:
-        """Comandos específicos de la categoría solicitada."""
+        """Category-specific read-only commands."""
         return []
 
     def get_commands(
@@ -513,8 +516,8 @@ class ISwitchProfile(ABC):
         is_privileged: bool = True,
     ) -> List[SwitchCommand]:
         """
-        Devuelve la lista ordenada y deduplicada de comandos de solo lectura
-        combinando identidad mínima y la batería específica de la categoría.
+        Returns the ordered, deduplicated list of read-only commands combining
+        minimal identity commands and the category-specific battery.
         """
         norm = normalize_switch_category(category)
         combined: List[SwitchCommand] = []
@@ -526,7 +529,7 @@ class ISwitchProfile(ABC):
         return combined
 
     def get_mock_outputs(self, category: str = SwitchCategory.GENERAL.value) -> Dict[str, str]:
-        """Devuelve salidas simuladas por categoría para REI_DRY_RUN=1 y pruebas."""
+        """Returns simulated per-category outputs for REI_DRY_RUN=1 and tests."""
         return {}
 
     @abstractmethod
@@ -535,19 +538,19 @@ class ISwitchProfile(ABC):
         command_outputs: Dict[str, str],
         context: Optional[Dict[str, Any]] = None,
     ) -> SwitchAuditOutcome:
-        """Convierte las salidas crudas de los comandos en telemetría estructurada."""
+        """Converts raw command outputs into structured telemetry."""
         pass
 
     def prepare_session(self, connection: Any) -> None:
-        """Desactiva paginación en la sesión CLI de forma segura si aplica."""
+        """Safely disables CLI pagination on the active session when supported."""
         if not isinstance(connection, SerialConnectionProtocol):
             return
         try:
             connection.send_command("terminal length 0", read_timeout=5)
         except (TimeoutError, OSError, RuntimeError, ValueError) as ex:
-            logger.debug(f"[{self.vendor_id}] No se pudo desactivar paginacion CLI: {ex}")
+            logger.debug(f"[{self.vendor_id}] Could not disable CLI pagination: {ex}")
         except Exception as ex:
-            logger.debug(f"[{self.vendor_id}] Error del driver al preparar sesion CLI: {type(ex).__name__}: {ex}")
+            logger.debug(f"[{self.vendor_id}] Driver error preparing CLI session: {type(ex).__name__}: {ex}")
 
     def _execute_single_command(
         self,
@@ -557,12 +560,12 @@ class ISwitchProfile(ABC):
         prefetched: Dict[str, str],
     ) -> Tuple[str, CommandExecutionRecord]:
         """
-        Ejecuta un SwitchCommand respetando prefetched_outputs, fallbacks CLI,
-        comandos opcionales, truncado seguro y sanitización de secretos.
+        Executes a SwitchCommand respecting prefetched_outputs, CLI fallbacks,
+        optional commands, safe truncation, and credential scrubbing.
         """
         candidates: Tuple[str, ...] = (cmd.command, *cmd.fallback_commands)
 
-        # 1. Reutilizar salida ya capturada durante la sonda de identificación
+        # 1. Reuse output already captured during vendor identification probe
         for idx, candidate in enumerate(candidates):
             cached = prefetched.get(candidate)
             if cached and cached.strip():
@@ -588,7 +591,7 @@ class ISwitchProfile(ABC):
                 command_requested=cmd.command,
                 command_used=cmd.command,
                 status=CommandExecStatus.ERROR,
-                error_detail="Conexion CLI sin metodo send_command",
+                error_detail="CLI connection lacks send_command method",
             )
 
         last_output = ""
@@ -596,7 +599,7 @@ class ISwitchProfile(ABC):
         last_err_detail = ""
         had_transport_error = False
 
-        # 2. Intentar comando primario y sus fallbacks en orden
+        # 2. Try primary command and its fallbacks in order
         for idx, candidate in enumerate(candidates):
             last_cmd_used = candidate
             try:
@@ -607,21 +610,21 @@ class ISwitchProfile(ABC):
             except TimeoutError as ex:
                 had_transport_error = True
                 last_err_detail = f"TimeoutError: {ex}"
-                last_output = f"[ERROR ejecutando '{candidate}': TimeoutError]"
-                logger.warning(f"[{self.vendor_id}] Timeout ejecutando '{candidate}' ({cmd.timeout_seconds}s)")
+                last_output = f"[ERROR executing '{candidate}': TimeoutError]"
+                logger.warning(f"[{self.vendor_id}] Timeout executing '{candidate}' ({cmd.timeout_seconds}s)")
                 continue
             except OSError as ex:
                 had_transport_error = True
                 last_err_detail = f"OSError: {ex}"
-                last_output = f"[ERROR ejecutando '{candidate}': OSError]"
-                logger.warning(f"[{self.vendor_id}] Error I/O ejecutando '{candidate}': {ex}")
+                last_output = f"[ERROR executing '{candidate}': OSError]"
+                logger.warning(f"[{self.vendor_id}] I/O error executing '{candidate}': {ex}")
                 break
             except Exception as ex:
                 had_transport_error = True
                 err_name = type(ex).__name__
                 last_err_detail = f"{err_name}: {ex}"
-                last_output = f"[ERROR ejecutando '{candidate}': {err_name}]"
-                logger.warning(f"[{self.vendor_id}] Fallo ejecutando '{candidate}' ({err_name}): {ex}")
+                last_output = f"[ERROR executing '{candidate}': {err_name}]"
+                logger.warning(f"[{self.vendor_id}] Failed executing '{candidate}' ({err_name}): {ex}")
                 continue
 
             scrubbed = sanitize_credentials_from_text(str(raw_out or ""), secrets_to_scrub).strip()
@@ -640,15 +643,15 @@ class ISwitchProfile(ABC):
                     used_fallback=(idx > 0),
                 )
 
-            # Comando rechazado por sintaxis/soporte CLI -> probar fallback si existe
+            # Command rejected by CLI syntax/support -> try fallback if available
             last_output = scrubbed
-            last_err_detail = scrubbed.splitlines()[0][:120] if scrubbed else "CLI rechazo el comando"
+            last_err_detail = scrubbed.splitlines()[0][:120] if scrubbed else "CLI rejected command"
             logger.debug(
-                f"[{self.vendor_id}] Comando '{candidate}' rechazado por CLI "
-                f"(intento {idx + 1}/{len(candidates)}): {last_err_detail}"
+                f"[{self.vendor_id}] Command '{candidate}' rejected by CLI "
+                f"(attempt {idx + 1}/{len(candidates)}): {last_err_detail}"
             )
 
-        # 3. Ningún candidato produjo salida válida
+        # 3. No candidate produced valid output
         if cmd.optional and not had_transport_error:
             return "", CommandExecutionRecord(
                 key=cmd.key,
@@ -686,9 +689,9 @@ class ISwitchProfile(ABC):
         prefetched_outputs: Optional[Dict[str, str]] = None,
     ) -> SwitchAuditOutcome:
         """
-        Ejecuta secuencialmente los comandos de solo lectura del perfil sobre la
-        conexión Netmiko/serial provista, aplicando progreso, fallbacks, cotas
-        de salida y sanitización de credenciales.
+        Sequentially executes the profile's read-only commands over the given
+        Netmiko/serial connection with progress updates, fallbacks, output
+        bounds, and credential scrubbing.
         """
         norm_cat = normalize_switch_category(category)
         commands = self.get_commands(category=norm_cat, is_privileged=is_privileged)
@@ -708,7 +711,7 @@ class ISwitchProfile(ABC):
                     command_requested=cmd.command,
                     command_used=cmd.command,
                     status=CommandExecStatus.SKIPPED_PRIVILEGED,
-                    error_detail="Requiere modo privilegiado (#)",
+                    error_detail="Requires privileged mode (#)",
                 ).to_dict()
                 continue
 
@@ -735,23 +738,23 @@ class ISwitchProfile(ABC):
         if not merged_ctx.get("support_notice"):
             if support_level == "partial":
                 merged_ctx["support_notice"] = (
-                    f"Perfil {self.display_name} con soporte parcial para {get_switch_category_label(norm_cat)}: "
-                    "se capturo salida CLI para reporte movil y analisis IA."
+                    f"Profile {self.display_name} has partial support for {get_switch_category_label(norm_cat)}: "
+                    "CLI output was captured for mobile report and AI analysis."
                 )
             elif support_level == "fallback":
                 merged_ctx["support_notice"] = (
-                    f"Perfil {self.display_name} sin bateria dedicada para {get_switch_category_label(norm_cat)}: "
-                    "se aplico recoleccion basica segura."
+                    f"Profile {self.display_name} has no dedicated battery for {get_switch_category_label(norm_cat)}: "
+                    "safe basic collection was applied."
                 )
 
         if progress_cb:
-            progress_cb("Procesando datos...", 0.90)
+            progress_cb("Processing data...", 0.90)
 
         return self.parse_outputs(outputs, context=merged_ctx)
 
 
 def regex_first_group(pattern: str, text: str, flags: int = 0, default: str = "") -> str:
-    """Utilidad auxiliar para extraer el primer grupo de una expresión regular."""
+    """Helper to extract the first capture group from a regular expression."""
     match = re.search(pattern, text or "", flags)
     if match and match.groups():
         return (match.group(1) or "").strip()

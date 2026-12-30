@@ -108,9 +108,9 @@ class REIApp:
         )
         if not getattr(self.screen_manager, "display_ready", True):
             logger.error(
-                "El panel OLED NO está disponible: la UI se renderiza en un framebuffer "
-                "virtual y la pantalla física quedará en blanco. Revisa /dev/spidev0.0 "
-                "(lsmod spidev, dtparam=spi=on en config.txt y reinicio)."
+                "OLED panel is NOT available: UI is rendering to a virtual framebuffer "
+                "and the physical display will remain blank. Check /dev/spidev0.0 "
+                "(lsmod spidev, dtparam=spi=on in config.txt, and reboot)."
             )
         self.diag_manager = DiagnosticManager(max_workers=2)
 
@@ -201,7 +201,7 @@ class REIApp:
 
         view = DetailCardView(
             title=title,
-            initial_lines=["Iniciando diagnostico..."],
+            initial_lines=["Starting diagnostic..."],
             on_refresh=trigger_diagnostic,
         )
         self._detail_views[task_id] = view
@@ -224,7 +224,7 @@ class REIApp:
         detail_view = self._detail_views.get(task_id)
         if detail_view:
             detail_view.set_content(
-                lines=["Consultando datos..."],
+                lines=["Querying data..."],
                 status="RUN",
                 is_loading=True,
                 level=NoticeLevel.INFO,
@@ -236,8 +236,8 @@ class REIApp:
         )
         if not started and detail_view:
             detail_view.set_content(
-                lines=["La tarea ya esta en ejecucion.", "Espere unos segundos."],
-                status="AVISO",
+                lines=["Task is already running.", "Wait a few seconds."],
+                status="WARN",
                 is_loading=False,
                 level=NoticeLevel.WARNING,
             )
@@ -248,7 +248,7 @@ class REIApp:
         if not progress_view:
             return
 
-        progress_view.reset("Iniciando proceso...")
+        progress_view.reset("Starting process...")
         progress_view._started = True
 
         def on_progress(msg: str, pct: float) -> None:
@@ -262,8 +262,8 @@ class REIApp:
         if not started:
             progress_view.set_completed(
                 success=False,
-                summary="Proceso ya en curso",
-                details=["Espere a que finalice la actualizacion actual."],
+                summary="Process already active",
+                details=["Wait for the current update to finish."],
             )
 
     def _on_task_completed(self, result: DiagnosticResult) -> None:
@@ -271,7 +271,7 @@ class REIApp:
         logger.info(f"Task completed: {result.plugin_name} ({result.status.name})")
 
     # =========================================================================
-    # ENDPOINT PC DIAGNOSTIC ORCHESTRATION (RUBBER DUCKY + AI + QR)
+    # PC ENDPOINT DIAGNOSTIC ORCHESTRATION (RUBBER DUCKY + AI + QR)
     # =========================================================================
 
     def _start_endpoint_diagnostic(self, os_type: str, layout: str, category: str) -> None:
@@ -279,12 +279,12 @@ class REIApp:
         Executes USB HID Rubber Ducky diagnostic workflow:
         1. Displays strictly locked UpdateProgressView.
         2. Injects OS-specific payload and awaits HTTP telemetry.
-        3. Offers Post-Diagnostic Hero Cards: [ANALISIS CON IA] vs [INFORME SIN IA].
+        3. Offers Post-Diagnostic Hero Cards: [AI ANALYSIS] vs [REPORT NO AI].
         4. Renders dynamic QR code on OLED for smartphone downloading.
         """
         os_name = "WINDOWS" if os_type == "windows" else "LINUX"
         progress_view = UpdateProgressView(title=f"DIAG {os_name[:6]}")
-        progress_view.stage_message = "Preparando Ducky..."
+        progress_view.stage_message = "Preparing Ducky..."
         progress_view.progress = 0.05
         progress_view.is_running = True
         progress_view.is_finished = False
@@ -298,8 +298,8 @@ class REIApp:
                 if result.status != DiagnosticStatus.SUCCESS:
                     progress_view.set_completed(
                         success=False,
-                        summary=result.summary or "Error de inyeccion",
-                        details=result.details if result.details else ["Fallo en recoleccion de telemetria."],
+                        summary=result.summary or "Injection error",
+                        details=result.details if result.details else ["Telemetry collection failed."],
                     )
                 else:
                     if self.screen_manager.current_view is progress_view:
@@ -322,8 +322,8 @@ class REIApp:
         if not started:
             progress_view.set_completed(
                 success=False,
-                summary="Diagnostico ocupado",
-                details=["Hay otro diagnostico HID en curso.", "Espere un momento e intente de nuevo."],
+                summary="Diagnostic busy",
+                details=["Another HID diagnostic is running.", "Wait a moment and retry."],
             )
 
     def _display_post_diagnostic_menu(
@@ -334,24 +334,24 @@ class REIApp:
         category: str,
     ) -> None:
         """Constructs Hero Card deck offering AI analysis vs direct offline report."""
-        deck_post = HeroCardDeckView("POST-DIAGNOSTICO")
+        deck_post = HeroCardDeckView("POST-DIAGNOSTIC")
 
         # Option 1: AI Analysis (Gemini)
         def handle_ai_choice():
             self._execute_ai_analysis(result)
 
         card_ai = HeroCard(
-            title="ANALISIS CON IA",
+            title="AI ANALYSIS",
             icon_name="AI",
             on_select=handle_ai_choice,
         )
 
-        # Option 2: Offline Report (Sin IA)
+        # Option 2: Offline Report (No AI)
         def handle_direct_report():
             self._display_qr_report(result)
 
         card_no_ai = HeroCard(
-            title="INFORME SIN IA",
+            title="REPORT NO AI",
             icon_name="REPORT",
             on_select=handle_direct_report,
         )
@@ -362,8 +362,8 @@ class REIApp:
 
     def _execute_ai_analysis(self, result: DiagnosticResult) -> None:
         """Runs Gemini AI analysis in background and presents QR code upon completion."""
-        ai_progress = UpdateProgressView(title="CONSULTANDO IA", indeterminate=True)
-        ai_progress.stage_message = "Analizando datos..."
+        ai_progress = UpdateProgressView(title="QUERYING AI", indeterminate=True)
+        ai_progress.stage_message = "Analyzing data..."
         ai_progress.is_running = True
         ai_progress.is_finished = False
         self.screen_manager.push_view(ai_progress)
@@ -394,7 +394,7 @@ class REIApp:
                         or result.summary
                     ),
                     "category_label": result.metadata.get("category_label") or result.summary,
-                    "hostname": result.metadata.get("hostname") or getattr(stored_report, "hostname", "Host Remoto"),
+                    "hostname": result.metadata.get("hostname") or getattr(stored_report, "hostname", "Remote Host"),
                     "telemetry": telemetry_obj,
                 }
                 if stored_report:
@@ -421,8 +421,8 @@ class REIApp:
                 time.sleep(0.25)
                 self._schedule_ui(on_done)
             except Exception as ex:
-                logger.exception(f"Error en analisis IA: {ex}")
-                formatted = format_oled_error(ex, fallback_title="ERROR IA")
+                logger.exception(f"AI analysis error: {ex}")
+                formatted = format_oled_error(ex, fallback_title="AI ERROR")
 
                 def on_fail() -> None:
                     ai_progress.set_completed(
@@ -447,9 +447,9 @@ class REIApp:
         alt_label = "USB" if alt_url else None
 
         qr_view = QRCodeView(
-            title="REPORTE MOVIL",
+            title="MOBILE REPORT",
             url=primary_url,
-            subtitle="Escanea con tu movil",
+            subtitle="Scan with phone",
             alt_url=alt_url,
             net_label=primary_label,
             alt_label=alt_label,
@@ -469,21 +469,21 @@ class REIApp:
         skip_enable: bool = False,
     ) -> None:
         """
-        Orquesta el diagnóstico de switches por consola serial:
-        1. Valida que el puerto OTG no esté bloqueado en modo USB HID Gadget.
-        2. Muestra UpdateProgressView bloqueante durante detección y recolección.
-        3. Si el switch exige login o clave enable, abre ConsoleCredentialView por teclado USB.
-        4. Al completar, presenta POST-DIAGNOSTICO (ANALISIS CON IA / INFORME SIN IA -> QR).
+        Orchestrates switch diagnostics over serial console:
+        1. Validates that the OTG port is not locked in USB HID Gadget mode.
+        2. Displays a blocking UpdateProgressView during probing and collection.
+        3. If the switch requires login or enable key, opens ConsoleCredentialView via USB keyboard.
+        4. Upon completion, displays POST-DIAGNOSTIC (AI ANALYSIS / REPORT NO AI -> QR).
         """
         if self._is_usb_gadget_blocking_host():
-            logger.warning("Consola serial bloqueada: USB OTG en modo HID Gadget.")
+            logger.warning("Serial console blocked: USB OTG in HID Gadget mode.")
             self.screen_manager.push_view(
                 NoticeView(
-                    title="MODO HID ACTIVO",
+                    title="HID MODE ACTIVE",
                     lines=[
-                        "USB en modo HID.",
-                        "Cambie a MODO USB",
-                        "NORMAL en Utilidades.",
+                        "USB in HID mode.",
+                        "Switch to NORMAL",
+                        "USB mode in Utilities.",
                     ],
                     level=NoticeLevel.WARNING,
                 )
@@ -491,11 +491,11 @@ class REIApp:
             return
 
         logger.info(
-            f"Iniciando diagnostico consola serial (perfil={profile_id or 'AUTO'}, "
-            f"categoria={category}, skip_enable={skip_enable})"
+            f"Starting serial console diagnostic (profile={profile_id or 'AUTO'}, "
+            f"category={category}, skip_enable={skip_enable})"
         )
-        progress_view = UpdateProgressView(title="CONSOLA SERIAL")
-        progress_view.stage_message = "Buscando cable serial..."
+        progress_view = UpdateProgressView(title="SERIAL CONSOLE")
+        progress_view.stage_message = "Finding serial cable..."
         progress_view.progress = 0.05
         progress_view.is_running = True
         progress_view.is_finished = False
@@ -523,8 +523,8 @@ class REIApp:
                 if result.status != DiagnosticStatus.SUCCESS:
                     progress_view.set_completed(
                         success=False,
-                        summary=result.summary or "Error consola serial",
-                        details=result.details if result.details else ["No se pudo consultar el switch."],
+                        summary=result.summary or "Serial console error",
+                        details=result.details if result.details else ["Could not query switch."],
                     )
                     return
 
@@ -552,8 +552,8 @@ class REIApp:
         if not started:
             progress_view.set_completed(
                 success=False,
-                summary="Consola ocupada",
-                details=["Hay otro diagnostico serial", "en curso. Espere un momento."],
+                summary="Console busy",
+                details=["Another serial diagnostic", "is running. Wait a moment."],
             )
 
     def _open_console_auth_flow(
@@ -565,7 +565,7 @@ class REIApp:
         existing_credentials: Optional[Dict[str, str]] = None,
         error_message: str = "",
     ) -> None:
-        """Abre vistas ConsoleCredentialView encadenadas por teclado físico USB."""
+        """Opens chained ConsoleCredentialView screens for physical USB keyboard entry."""
         if hasattr(self.input_handler, "request_keyboard_rescan"):
             self.input_handler.request_keyboard_rescan()
 
@@ -588,8 +588,8 @@ class REIApp:
                 )
 
             pw_view = ConsoleCredentialView(
-                title="CONSOLA: CLAVE",
-                field_label="Clave",
+                title="CONSOLE: PASS",
+                field_label="Pass",
                 masked=True,
                 allow_empty=False,
                 keyboard_status=kb_cb,
@@ -607,8 +607,8 @@ class REIApp:
                 open_password_step()
 
             user_view = ConsoleCredentialView(
-                title="CONSOLA: USUARIO",
-                field_label="Usuario",
+                title="CONSOLE: USER",
+                field_label="User",
                 masked=False,
                 allow_empty=False,
                 keyboard_status=kb_cb,
@@ -635,7 +635,7 @@ class REIApp:
                         skip_enable=False,
                     )
                 else:
-                    # ENTER vacío: continuar en modo lectura (>) sin abortar el diagnóstico
+                    # Empty ENTER: continue in read-only (>) mode without aborting the diagnostic
                     creds.pop("enable_secret", None)
                     self._start_switch_serial_diagnostic(
                         profile_id=profile_id,
@@ -646,11 +646,11 @@ class REIApp:
                     )
 
             enable_view = ConsoleCredentialView(
-                title="CLAVE ENABLE",
+                title="ENABLE PASS",
                 field_label="Enable",
                 masked=True,
                 allow_empty=True,
-                placeholder="Enter=solo lectura",
+                placeholder="Enter=read-only",
                 keyboard_status=kb_cb,
                 layout_provider=layout_cb,
                 usb_gadget_active=hid_blocking,
@@ -668,15 +668,15 @@ class REIApp:
     # =========================================================================
 
     def _switch_usb_mode(self, target_mode: USBMode) -> None:
-        """Cambia el perfil del controlador USB, muestra el estado y apaga el equipo."""
+        """Switch the USB controller profile, display status, and power off the device."""
         if target_mode == USBMode.NORMAL:
-            title = "MODO NORMAL"
+            title = "NORMAL MODE"
         elif target_mode == USBMode.HID_WINDOWS:
             title = "HID WINDOWS"
         else:
             title = "HID LINUX"
         progress_view = UpdateProgressView(title=title)
-        progress_view.stage_message = "Configurando USB..."
+        progress_view.stage_message = "Configuring USB..."
         progress_view.progress = 0.3
         self.screen_manager.push_view(progress_view)
 
@@ -684,33 +684,33 @@ class REIApp:
             try:
                 success, msg = self.usb_manager.set_mode(target_mode)
                 if success:
-                    progress_view.set_progress("Apagando en 3s...", 0.8)
+                    progress_view.set_progress("Powering off 3s...", 0.8)
                     time.sleep(1.0)
                     progress_view.set_completed(
                         success=True,
-                        summary="Modo USB actualizado",
-                        details=[f"{title} configurado.", "Apagando sistema..."],
+                        summary="USB mode updated",
+                        details=[f"{title} configured.", "Powering off..."],
                     )
                     time.sleep(2.0)
                     pwr_ok, pwr_msg = execute_system_poweroff()
                     if not pwr_ok:
-                        logger.error(f"Error apagando sistema tras cambio a {target_mode}: {pwr_msg}")
-                        formatted = format_oled_error(pwr_msg, fallback_title="ERROR APAGADO")
+                        logger.error(f"Error powering off system after switch to {target_mode}: {pwr_msg}")
+                        formatted = format_oled_error(pwr_msg, fallback_title="POWEROFF ERROR")
                         progress_view.set_completed(
                             success=False,
                             summary=formatted.title,
                             details=formatted.lines,
                         )
                 else:
-                    formatted = format_oled_error(msg, fallback_title="ERROR MODO USB")
+                    formatted = format_oled_error(msg, fallback_title="USB MODE ERROR")
                     progress_view.set_completed(
                         success=False,
                         summary=formatted.title,
                         details=formatted.lines,
                     )
             except Exception as ex:
-                logger.exception(f"Error cambiando modo USB a {target_mode}: {ex}")
-                formatted = format_oled_error(ex, fallback_title="ERROR MODO USB")
+                logger.exception(f"Error switching USB mode to {target_mode}: {ex}")
+                formatted = format_oled_error(ex, fallback_title="USB MODE ERROR")
                 progress_view.set_completed(
                     success=False,
                     summary=formatted.title,
@@ -763,8 +763,8 @@ class REIApp:
                 self.screen_manager.pop_view()
             self.screen_manager.push_view(
                 NoticeView(
-                    "OCUPADO",
-                    ["Hay una operacion Wi-Fi en curso.", "Espere unos segundos y reintente."],
+                    "BUSY",
+                    ["A Wi-Fi operation is running.", "Wait a few seconds and retry."],
                     level=NoticeLevel.WARNING,
                 )
             )
@@ -774,14 +774,14 @@ class REIApp:
         if in_use:
             return f"* {shorten_oled_label(ssid, 16)}"
         if is_saved:
-            return f"[G] {shorten_oled_label(ssid, 14)}"
+            return f"[S] {shorten_oled_label(ssid, 14)}"
         return shorten_oled_label(ssid, 18)
 
     def _start_wifi_scan(self) -> None:
         """Initiates Wi-Fi scan and displays progress."""
         self._run_wifi_async_task(
-            progress_title="ESCANER WI-FI",
-            stage_message="Buscando redes...",
+            progress_title="WI-FI SCANNER",
+            stage_message="Scanning networks...",
             plugin_id="diag_wifi_scan",
             on_done_ui=self._display_scanned_wifi_networks,
         )
@@ -789,8 +789,8 @@ class REIApp:
     def _start_saved_wifi_list(self) -> None:
         """Loads saved Wi-Fi profiles and opens the saved networks deck."""
         self._run_wifi_async_task(
-            progress_title="REDES GUARDADAS",
-            stage_message="Cargando perfiles...",
+            progress_title="SAVED NETWORKS",
+            stage_message="Loading profiles...",
             plugin_id="diag_wifi_saved",
             on_done_ui=self._display_saved_wifi_profiles,
             include_scan=True,
@@ -822,7 +822,7 @@ class REIApp:
         if hasattr(self.input_handler, "request_keyboard_rescan"):
             self.input_handler.request_keyboard_rescan()
 
-        prefix = "NUEVA: " if force_update else "CLAVE: "
+        prefix = "NEW: " if force_update else "PASS: "
         kb_status = getattr(self.input_handler, "has_typing_input", None)
         pw_view = WiFiPasswordView(
             ssid=ssid,
@@ -852,18 +852,18 @@ class REIApp:
         source_deck: Optional[HeroCardDeckView] = None,
     ) -> None:
         """Appends status and disconnect cards for an active Wi-Fi connection."""
-        ip_addr = self.wifi_manager.get_ip() or "Asignada"
+        ip_addr = self.wifi_manager.get_ip() or "Assigned"
         info_lines = [
-            f"Red: {shorten_oled_label(ssid, 14)}",
+            f"Net: {shorten_oled_label(ssid, 14)}",
             f"IP:  {shorten_oled_label(ip_addr, 14)}",
         ]
         if signal_pct:
             band = f" {frequency}" if frequency else ""
-            info_lines.append(f"Senal: {signal_pct}%{band}")
+            info_lines.append(f"Signal: {signal_pct}%{band}")
         else:
-            info_lines.append("Estado: Activa")
+            info_lines.append("Status: Active")
         if security:
-            info_lines.append(f"Seg: {shorten_oled_label(security, 14)}")
+            info_lines.append(f"Sec: {shorten_oled_label(security, 14)}")
 
         short_band = frequency.replace("GHz", "G").replace(" ", "") if frequency else ""
         short_sec = security.replace("-PSK", "").replace("WPA2/WPA3", "WPA3").strip() if security else ""
@@ -874,11 +874,11 @@ class REIApp:
             summary_parts.append(short_band)
         if short_sec:
             summary_parts.append(short_sec)
-        info_value = " ".join(summary_parts) if summary_parts else "Activa"
+        info_value = " ".join(summary_parts) if summary_parts else "Active"
 
         wifi_pages: List[DetailPage] = [
             DetailPage(
-                title="RED ACTIVA",
+                title="ACTIVE NET",
                 hero=DetailHero(
                     tag="WIFI",
                     value=ssid,
@@ -892,21 +892,21 @@ class REIApp:
         ]
         if security and signal_pct:
             sec_rows: List[DetailRow] = [
-                DetailRow(label="Seg.", value=security),
-                DetailRow(label="Senal", value=f"{signal_pct}% {frequency}".strip()),
+                DetailRow(label="Sec.", value=security),
+                DetailRow(label="Signal", value=f"{signal_pct}% {frequency}".strip()),
             ]
-            wifi_pages.append(DetailPage(title="DETALLE RED", rows=tuple(sec_rows)))
+            wifi_pages.append(DetailPage(title="NET DETAIL", rows=tuple(sec_rows)))
 
         deck.add_card(
             HeroCard(
-                title="ESTADO RED",
+                title="NET STATUS",
                 icon_name="WIFI_OK",
-                submenu=DetailCardView("RED ACTIVA", info_lines, level=NoticeLevel.OK, pages=wifi_pages),
+                submenu=DetailCardView("ACTIVE NET", info_lines, level=NoticeLevel.OK, pages=wifi_pages),
             )
         )
         deck.add_card(
             HeroCard(
-                title="DESCONECTAR",
+                title="DISCONNECT",
                 icon_name="WIFI_OFF",
                 on_select=lambda: self._disconnect_wifi(ssid=ssid, action_menu=deck, source_deck=source_deck),
             )
@@ -929,7 +929,7 @@ class REIApp:
         )
         deck.add_card(
             HeroCard(
-                title="OLVIDAR RED",
+                title="FORGET NET",
                 icon_name="TRASH",
                 on_select=lambda: self._forget_wifi(
                     ssid=ssid, profile_id=profile_id, action_menu=deck, source_deck=source_deck,
@@ -944,7 +944,7 @@ class REIApp:
         source_deck: Optional[HeroCardDeckView] = None,
     ) -> HeroCardDeckView:
         """Builds action menu for a saved Wi-Fi profile."""
-        ssid = prof.get("ssid", "Red Wi-Fi")
+        ssid = prof.get("ssid", "Wi-Fi Network")
         profile_id = prof.get("profile_id")
         security = prof.get("security", "")
         in_use = bool(prof.get("in_use"))
@@ -958,7 +958,7 @@ class REIApp:
         else:
             deck.add_card(
                 HeroCard(
-                    title="CONECTAR",
+                    title="CONNECT",
                     icon_name="WIFI_SAVED",
                     on_select=lambda: self._connect_to_wifi(
                         ssid=ssid,
@@ -974,7 +974,7 @@ class REIApp:
 
         deck.add_card(
             HeroCard(
-                title="CAMBIAR CLAVE",
+                title="CHANGE PASS",
                 icon_name="KEYBOARD",
                 on_select=lambda: self._open_wifi_password_prompt(
                     ssid=ssid,
@@ -987,7 +987,7 @@ class REIApp:
         )
         deck.add_card(
             HeroCard(
-                title="OLVIDAR RED",
+                title="FORGET NET",
                 icon_name="TRASH",
                 on_select=lambda: self._forget_wifi(
                     ssid=ssid, profile_id=profile_id, action_menu=deck, source_deck=source_deck,
@@ -1002,7 +1002,7 @@ class REIApp:
         deck_wifi_nets: HeroCardDeckView,
     ) -> Callable[[], None]:
         """Creates the selection handler for a scanned Wi-Fi HeroCard."""
-        ssid = net.get("ssid", "Red Wi-Fi")
+        ssid = net.get("ssid", "Wi-Fi Network")
         is_secured = bool(net.get("is_secured", True))
         is_enterprise = bool(net.get("is_enterprise", False))
         in_use = bool(net.get("in_use", False))
@@ -1033,8 +1033,8 @@ class REIApp:
             elif is_enterprise:
                 self.screen_manager.push_view(
                     NoticeView(
-                        "RED 802.1X",
-                        [f"Red: {ssid}", "Requiere autenticacion 802.1X.", "No soportado desde este menu."],
+                        "802.1X NET",
+                        [f"Net: {ssid}", "Requires 802.1X auth.", "Unsupported from this menu."],
                         level=NoticeLevel.WARNING,
                     )
                 )
@@ -1058,14 +1058,14 @@ class REIApp:
     def _display_scanned_wifi_networks(self, result: DiagnosticResult) -> None:
         """Constructs a Hero Card Deck of discovered Wi-Fi networks."""
         networks = result.metrics.get("networks", []) if isinstance(result.metrics, dict) else []
-        deck_wifi_nets = HeroCardDeckView("REDES WI-FI")
+        deck_wifi_nets = HeroCardDeckView("WI-FI NETWORKS")
         deck_wifi_nets._rei_deck_kind = "scan"
 
         if result.status == DiagnosticStatus.FAILED and not networks:
             self.screen_manager.push_view(
                 NoticeView(
-                    "ERROR WI-FI",
-                    result.details or [result.summary or "Error al escanear redes."],
+                    "WI-FI ERROR",
+                    result.details or [result.summary or "Error scanning networks."],
                     level=NoticeLevel.ERROR,
                 )
             )
@@ -1073,14 +1073,14 @@ class REIApp:
         if not networks:
             self.screen_manager.push_view(
                 NoticeView(
-                    "SIN REDES",
-                    ["No se encontraron redes Wi-Fi.", "Verifique alcance e intente de nuevo."],
+                    "NO NETWORKS",
+                    ["No Wi-Fi networks found.", "Check range and retry."],
                     level=NoticeLevel.INFO,
                 )
             )
             return
         for net in networks:
-            ssid = net.get("ssid", "Red Wi-Fi")
+            ssid = net.get("ssid", "Wi-Fi Network")
             in_use = bool(net.get("in_use", False))
             is_saved = bool(net.get("is_saved", False))
             is_secured = bool(net.get("is_secured", True))
@@ -1108,20 +1108,20 @@ class REIApp:
     def _display_saved_wifi_profiles(self, result: DiagnosticResult) -> None:
         """Constructs a Hero Card Deck of previously saved Wi-Fi profiles."""
         profiles = result.metrics.get("profiles", []) if isinstance(result.metrics, dict) else []
-        deck_saved = HeroCardDeckView("REDES GUARDADAS")
+        deck_saved = HeroCardDeckView("SAVED NETWORKS")
         deck_saved._rei_deck_kind = "saved"
 
         if not profiles:
             self.screen_manager.push_view(
                 NoticeView(
-                    "REDES GUARDADAS",
-                    ["No hay redes guardadas aun.", "Conectese desde Escanear Wi-Fi."],
+                    "SAVED NETWORKS",
+                    ["No saved networks yet.", "Connect via Scan Wi-Fi."],
                     level=NoticeLevel.INFO,
                 )
             )
             return
         for prof in profiles:
-            ssid = prof.get("ssid", "Red Wi-Fi")
+            ssid = prof.get("ssid", "Wi-Fi Network")
             in_use = bool(prof.get("in_use", False))
             in_range = bool(prof.get("in_range", False))
 
@@ -1166,9 +1166,9 @@ class REIApp:
             if not remaining:
                 source_deck.cards = [
                     HeroCard(
-                        title="SIN GUARDADAS",
+                        title="NONE SAVED",
                         icon_name="INFO",
-                        submenu=DetailCardView("REDES GUARDADAS", ["Lista vacia."]),
+                        submenu=DetailCardView("SAVED NETWORKS", ["Empty list."]),
                     )
                 ]
                 source_deck.active_index = 0
@@ -1245,8 +1245,8 @@ class REIApp:
             self.screen_manager.pop_view()
 
         self._run_wifi_async_task(
-            progress_title="CONECTANDO...",
-            stage_message=f"Enlazando {shorten_oled_label(ssid, 9)}...",
+            progress_title="CONNECTING...",
+            stage_message=f"Linking {shorten_oled_label(ssid, 10)}...",
             plugin_id="sys_wifi_connect",
             on_done_ui=lambda res: self._display_wifi_result_hero_card(
                 res,
@@ -1293,7 +1293,7 @@ class REIApp:
 
             self.screen_manager.push_view(
                 NoticeView(
-                    title=ok_title if is_ok else "ERROR WI-FI",
+                    title=ok_title if is_ok else "WI-FI ERROR",
                     lines=result.details or [result.summary or detail_title],
                     level=NoticeLevel.OK if is_ok else NoticeLevel.ERROR,
                 )
@@ -1317,11 +1317,11 @@ class REIApp:
         """Disconnects active Wi-Fi cleanly and updates navigation stack."""
         self._run_wifi_profile_action(
             plugin_id="sys_wifi_disconnect",
-            progress_title="DESCONECTANDO",
-            stage_message=f"Cerrando {shorten_oled_label(ssid, 10)}...",
-            ok_title="DESCONECTADO",
+            progress_title="DISCONNECTING",
+            stage_message=f"Closing {shorten_oled_label(ssid, 10)}...",
+            ok_title="DISCONNECTED",
             ok_icon="WIFI",
-            detail_title="DESCONECTAR",
+            detail_title="DISCONNECT",
             ssid=ssid,
             action_menu=action_menu,
             source_deck=source_deck,
@@ -1338,11 +1338,11 @@ class REIApp:
         """Deletes a saved Wi-Fi profile and updates navigation stack."""
         self._run_wifi_profile_action(
             plugin_id="sys_wifi_forget",
-            progress_title="OLVIDANDO RED",
-            stage_message=f"Borrando {shorten_oled_label(ssid, 9)}...",
-            ok_title="RED OLVIDADA",
+            progress_title="FORGETTING NET",
+            stage_message=f"Deleting {shorten_oled_label(ssid, 9)}...",
+            ok_title="NET FORGOTTEN",
             ok_icon="INFO",
-            detail_title="OLVIDAR RED",
+            detail_title="FORGET NET",
             ssid=ssid,
             action_menu=action_menu,
             source_deck=source_deck,
@@ -1366,11 +1366,11 @@ class REIApp:
         if is_success:
             self._update_source_deck_state(source_deck, connected_ssid=ssid)
             already_conn = bool(metrics.get("already_connected"))
-            hero_title = "YA CONECTADA" if already_conn else "CONECTADO"
+            hero_title = "ALREADY LINKED" if already_conn else "CONNECTED"
             self.screen_manager.push_view(
                 NoticeView(
                     title=hero_title,
-                    lines=result.details if result.details else [result.summary or f"Conectado a {ssid}"],
+                    lines=result.details if result.details else [result.summary or f"Connected to {ssid}"],
                     level=NoticeLevel.OK,
                     pop_to_root_on_ok=True,
                 )
@@ -1381,17 +1381,17 @@ class REIApp:
         needs_password = bool(metrics.get("needs_password", False))
 
         title_map = {
-            "AUTH_FAILED": "CLAVE INVALIDA" if used_saved else "CLAVE INCORRECTA",
-            "SECRETS_REQUIRED": "CLAVE REQUERIDA",
-            "NO_NETWORK_FOUND": "SIN ALCANCE",
-            "TIMEOUT": "TIEMPO AGOTADO",
-            "DHCP_FAILED": "ERROR DHCP",
-            "WIFI_DISABLED": "WI-FI APAGADO",
-            "INTERFACE_UNAVAILABLE": "INTERFAZ CAIDA",
-            "ENTERPRISE_UNSUPPORTED": "REQ. 802.1X",
+            "AUTH_FAILED": "INVALID PASS" if used_saved else "WRONG PASSWORD",
+            "SECRETS_REQUIRED": "PASS REQUIRED",
+            "NO_NETWORK_FOUND": "OUT OF RANGE",
+            "TIMEOUT": "TIMED OUT",
+            "DHCP_FAILED": "DHCP ERROR",
+            "WIFI_DISABLED": "WI-FI OFF",
+            "INTERFACE_UNAVAILABLE": "IFACE DOWN",
+            "ENTERPRISE_UNSUPPORTED": "802.1X REQ.",
         }
-        hero_title = title_map.get(error_code, "ERROR CONEXION")
-        err_lines = result.details if result.details else [result.summary or "No se pudo conectar."]
+        hero_title = title_map.get(error_code, "CONNECT ERROR")
+        err_lines = result.details if result.details else [result.summary or "Could not connect."]
 
         if error_code in ("AUTH_FAILED", "SECRETS_REQUIRED") or needs_password:
             retry_action = lambda: self._open_wifi_password_prompt(
@@ -1406,7 +1406,7 @@ class REIApp:
                     title=hero_title,
                     lines=err_lines,
                     level=NoticeLevel.ERROR,
-                    action_label="CLAVE",
+                    action_label="PASS",
                     on_action=retry_action,
                 )
             )
@@ -1426,21 +1426,21 @@ class REIApp:
     def _build_menu_hierarchy(self) -> None:
         """
         Constructs the exact Hero Cards navigation hierarchy:
-        - Level 0 (Main): UTILIDADES, SWITCHES / RED, ENDPOINTS PC, BOVEDA / VAULT
-        - Level 1 (Utilidades): CONEXION DE RED, ESTADO BATERIA, ESTADO SISTEMA, MODO USB, ACTUALIZACIONES, ALIMENTACION
-        - Level 1 (Endpoints PC): WINDOWS HOST, LINUX HOST
-        - Level 2 (Endpoints PC): SELECCIÓN TECLADO -> TIPO PROBLEMA
+        - Level 0 (Main): UTILITIES, SWITCHES, PC ENDPOINTS, VAULT
+        - Level 1 (Utilities): NETWORK, BATTERY STATUS, SYSTEM STATUS, USB MODE, UPDATES, POWER
+        - Level 1 (PC Endpoints): WINDOWS HOST, LINUX HOST
+        - Level 2 (PC Endpoints): KEYBOARD LAYOUT -> ISSUE TYPE
         """
 
         # ----------------------------------------------------
-        # LEVEL 2: Sub-menus for CONEXION DE RED
+        # LEVEL 2: Sub-menus for NETWORK
         # ----------------------------------------------------
-        view_ip_detail = self._create_detail_view("diag_ip_address", "DIRECCION IP")
+        view_ip_detail = self._create_detail_view("diag_ip_address", "IP ADDRESS")
 
-        deck_net_conn = HeroCardDeckView("CONEXION DE RED")
+        deck_net_conn = HeroCardDeckView("NETWORK")
         deck_net_conn.add_card(
             HeroCard(
-                title="VER DIRECCION IP",
+                title="VIEW IP ADDRESS",
                 icon_name="IP",
                 submenu=view_ip_detail,
                 on_select=lambda: self._trigger_task("diag_ip_address"),
@@ -1448,63 +1448,63 @@ class REIApp:
         )
         deck_net_conn.add_card(
             HeroCard(
-                title="ESCANEAR WI-FI",
+                title="SCAN WI-FI",
                 icon_name="WIFI",
                 on_select=self._start_wifi_scan,
             )
         )
         deck_net_conn.add_card(
             HeroCard(
-                title="REDES GUARDADAS",
+                title="SAVED NETWORKS",
                 icon_name="WIFI_SAVED",
                 on_select=self._start_saved_wifi_list,
             )
         )
 
         # ----------------------------------------------------
-        # LEVEL 2: Sub-menus for MODO USB (core/usb_modes.py)
+        # LEVEL 2: Sub-menus for USB MODE (core/usb_modes.py)
         # ----------------------------------------------------
-        deck_usb_modes = HeroCardDeckView("MODO USB")
+        deck_usb_modes = HeroCardDeckView("USB MODE")
         deck_usb_modes.add_card(
             HeroCard(
-                title="MODO USB NORMAL",
+                title="NORMAL USB MODE",
                 icon_name="USB_NORMAL",
                 on_select=lambda: self._switch_usb_mode(USBMode.NORMAL),
             )
         )
         deck_usb_modes.add_card(
             HeroCard(
-                title="TECLADO HID LINUX",
+                title="HID KEYBOARD LINUX",
                 icon_name="USB_GADGET",
                 on_select=lambda: self._switch_usb_mode(USBMode.HID_LINUX),
             )
         )
         deck_usb_modes.add_card(
             HeroCard(
-                title="TECLADO HID WIN",
+                title="HID KEYBOARD WIN",
                 icon_name="USB_GADGET",
                 on_select=lambda: self._switch_usb_mode(USBMode.HID_WINDOWS),
             )
         )
 
         # ----------------------------------------------------
-        # LEVEL 2: Sub-menus for ACTUALIZACIONES
+        # LEVEL 2: Sub-menus for UPDATES
         # ----------------------------------------------------
-        view_apt_update = self._create_update_view("sys_apt_update", "ACTUALIZAR SISTEMA")
-        view_git_update = self._create_update_view("sys_git_update", "ACTUALIZAR REI")
+        view_apt_update = self._create_update_view("sys_apt_update", "UPDATE SYSTEM")
+        view_git_update = self._create_update_view("sys_git_update", "UPDATE REI")
 
-        deck_actualizaciones = HeroCardDeckView("ACTUALIZACIONES")
-        deck_actualizaciones.add_card(
+        deck_updates = HeroCardDeckView("UPDATES")
+        deck_updates.add_card(
             HeroCard(
-                title="ACTUALIZAR SISTEMA",
+                title="UPDATE SYSTEM",
                 icon_name="APT",
                 submenu=view_apt_update,
                 on_select=lambda: view_apt_update.start(),
             )
         )
-        deck_actualizaciones.add_card(
+        deck_updates.add_card(
             HeroCard(
-                title="ACTUALIZAR REI",
+                title="UPDATE REI",
                 icon_name="GIT",
                 submenu=view_git_update,
                 on_select=lambda: view_git_update.start(),
@@ -1512,10 +1512,10 @@ class REIApp:
         )
 
         # ----------------------------------------------------
-        # LEVEL 2: Sub-menus for ALIMENTACION
+        # LEVEL 2: Sub-menus for POWER
         # ----------------------------------------------------
-        view_poweroff_detail = self._create_detail_view("sys_poweroff", "APAGAR")
-        view_reboot_detail = self._create_detail_view("sys_reboot", "REINICIAR")
+        view_poweroff_detail = self._create_detail_view("sys_poweroff", "POWER OFF")
+        view_reboot_detail = self._create_detail_view("sys_reboot", "REBOOT")
 
         def confirm_poweroff() -> None:
             def on_confirm() -> None:
@@ -1524,11 +1524,11 @@ class REIApp:
 
             self.screen_manager.push_view(
                 ConfirmDialogView(
-                    title="APAGAR",
-                    question="APAGAR EQUIPO?",
+                    title="POWER OFF",
+                    question="POWER OFF DEVICE?",
                     icon_name="POWEROFF",
                     cancel_label="NO",
-                    confirm_label="APAGAR",
+                    confirm_label="OFF",
                     on_confirm=on_confirm,
                     default_confirm=False,
                 )
@@ -1541,76 +1541,76 @@ class REIApp:
 
             self.screen_manager.push_view(
                 ConfirmDialogView(
-                    title="REINICIAR",
-                    question="REINICIAR EQUIPO?",
+                    title="REBOOT",
+                    question="REBOOT DEVICE?",
                     icon_name="REBOOT",
                     cancel_label="NO",
-                    confirm_label="REINICIAR",
+                    confirm_label="REBOOT",
                     on_confirm=on_confirm,
                     default_confirm=False,
                 )
             )
 
-        deck_alimentacion = HeroCardDeckView("ALIMENTACION")
-        deck_alimentacion.add_card(
+        deck_power = HeroCardDeckView("POWER")
+        deck_power.add_card(
             HeroCard(
-                title="APAGAR",
+                title="POWER OFF",
                 icon_name="POWEROFF",
                 on_select=confirm_poweroff,
             )
         )
-        deck_alimentacion.add_card(
+        deck_power.add_card(
             HeroCard(
-                title="REINICIAR",
+                title="REBOOT",
                 icon_name="REBOOT",
                 on_select=confirm_reboot,
             )
         )
 
         # ----------------------------------------------------
-        # LEVEL 1: Sub-menus for UTILIDADES
+        # LEVEL 1: Sub-menus for UTILITIES
         # ----------------------------------------------------
         view_battery_detail = BatteryTelemetryView(
-            title="BATERIA",
-            initial_lines=["Consultando bateria..."],
+            title="BATTERY",
+            initial_lines=["Reading battery..."],
             on_refresh=lambda: self._trigger_task("diag_battery"),
         )
         self._detail_views["diag_battery"] = view_battery_detail
 
         view_system_detail = SystemTelemetryView(
-            title="SISTEMA",
-            initial_lines=["Consultando sistema..."],
+            title="SYSTEM",
+            initial_lines=["Reading system..."],
             on_refresh=lambda: self._trigger_task("diag_system"),
         )
         self._detail_views["diag_system"] = view_system_detail
 
-        deck_utilidades = HeroCardDeckView("UTILIDADES")
-        deck_utilidades.add_card(HeroCard(title="CONEXION DE RED", icon_name="NETWORK", submenu=deck_net_conn))
-        deck_utilidades.add_card(
+        deck_utilities = HeroCardDeckView("UTILITIES")
+        deck_utilities.add_card(HeroCard(title="NETWORK", icon_name="NETWORK", submenu=deck_net_conn))
+        deck_utilities.add_card(
             HeroCard(
-                title="ESTADO BATERIA",
+                title="BATTERY STATUS",
                 icon_name="BATTERY",
                 submenu=view_battery_detail,
                 on_select=lambda: self._trigger_task("diag_battery"),
             )
         )
-        deck_utilidades.add_card(
+        deck_utilities.add_card(
             HeroCard(
-                title="ESTADO SISTEMA",
+                title="SYSTEM STATUS",
                 icon_name="CPU",
                 submenu=view_system_detail,
                 on_select=lambda: self._trigger_task("diag_system"),
             )
         )
-        deck_utilidades.add_card(HeroCard(title="MODO USB", icon_name="USB", submenu=deck_usb_modes))
-        deck_utilidades.add_card(HeroCard(title="ACTUALIZACIONES", icon_name="UPDATE", submenu=deck_actualizaciones))
-        deck_utilidades.add_card(HeroCard(title="ALIMENTACION", icon_name="POWER", submenu=deck_alimentacion))
+        deck_utilities.add_card(HeroCard(title="USB MODE", icon_name="USB", submenu=deck_usb_modes))
+        deck_utilities.add_card(HeroCard(title="UPDATES", icon_name="UPDATE", submenu=deck_updates))
+        deck_utilities.add_card(HeroCard(title="POWER", icon_name="POWER", submenu=deck_power))
 
         # ----------------------------------------------------
         # LEVEL 1: Sub-menus for SWITCHES
         # ----------------------------------------------------
         def create_switch_category_deck(profile_id: Optional[str]) -> HeroCardDeckView:
-            deck = HeroCardDeckView("TIPO PROBLEMA")
+            deck = HeroCardDeckView("ISSUE TYPE")
             selected_profile = DEFAULT_SWITCH_REGISTRY.get(profile_id) if profile_id else None
             categories = [
                 entry
@@ -1633,7 +1633,7 @@ class REIApp:
                 )
             return deck
 
-        deck_serial_manual = HeroCardDeckView("PERFIL MANUAL")
+        deck_serial_manual = HeroCardDeckView("MANUAL PROFILE")
         for prof in DEFAULT_SWITCH_REGISTRY.list_profiles():
             deck_serial_manual.add_card(
                 HeroCard(
@@ -1643,31 +1643,31 @@ class REIApp:
                 )
             )
 
-        deck_consola_serial = HeroCardDeckView("CONSOLA SERIAL")
-        deck_consola_serial.add_card(
+        deck_serial_console = HeroCardDeckView("SERIAL CONSOLE")
+        deck_serial_console.add_card(
             HeroCard(
-                title="AUTO-DETECTAR",
+                title="AUTO-DETECT",
                 icon_name="SERIAL",
                 submenu=create_switch_category_deck(profile_id=None),
             )
         )
-        deck_consola_serial.add_card(
+        deck_serial_console.add_card(
             HeroCard(
-                title="PERFIL MANUAL",
+                title="MANUAL PROFILE",
                 icon_name="TOOLS",
                 submenu=deck_serial_manual,
             )
         )
 
         view_cisco_ssh_detail = self._create_detail_view("diag_cisco_ssh", "CISCO SSH")
-        view_snmp_detail = self._create_detail_view("diag_snmp_scan", "ESCANER SNMP")
+        view_snmp_detail = self._create_detail_view("diag_snmp_scan", "SNMP SCANNER")
 
         deck_switches = HeroCardDeckView("SWITCHES")
         deck_switches.add_card(
             HeroCard(
-                title="CONSOLA SERIAL",
+                title="SERIAL CONSOLE",
                 icon_name="SERIAL",
-                submenu=deck_consola_serial,
+                submenu=deck_serial_console,
             )
         )
         deck_switches.add_card(
@@ -1680,7 +1680,7 @@ class REIApp:
         )
         deck_switches.add_card(
             HeroCard(
-                title="ESCANER SNMP",
+                title="SNMP SCANNER",
                 icon_name="SNMP",
                 submenu=view_snmp_detail,
                 on_select=lambda: self._trigger_task("diag_snmp_scan"),
@@ -1688,10 +1688,10 @@ class REIApp:
         )
 
         # ----------------------------------------------------
-        # LEVEL 1: Sub-menus for ENDPOINTS PC (RUBBER DUCKY)
+        # LEVEL 1: Sub-menus for PC ENDPOINTS (RUBBER DUCKY)
         # ----------------------------------------------------
         def create_category_deck(os_type: str, layout: str) -> HeroCardDeckView:
-            deck = HeroCardDeckView("TIPO PROBLEMA")
+            deck = HeroCardDeckView("ISSUE TYPE")
             for cat_token, menu_title, icon_name in ENDPOINT_MENU_CATEGORIES:
                 deck.add_card(
                     HeroCard(
@@ -1703,40 +1703,40 @@ class REIApp:
             return deck
 
         # Windows Keyboard Submenu
-        deck_win_keyboards = HeroCardDeckView("SELECCION TECLADO")
+        deck_win_keyboards = HeroCardDeckView("KEYBOARD LAYOUT")
         deck_win_keyboards.add_card(
             HeroCard(
-                title="TECLADO ESPAÑOL",
-                icon_name="ESPAÑOL",
+                title="SPANISH KEYBOARD",
+                icon_name="ES",
                 submenu=create_category_deck("windows", "es"),
             )
         )
         deck_win_keyboards.add_card(
             HeroCard(
-                title="TECLADO INGLES",
-                icon_name="INGLES",
+                title="ENGLISH KEYBOARD",
+                icon_name="US",
                 submenu=create_category_deck("windows", "us"),
             )
         )
 
         # Linux Keyboard Submenu
-        deck_linux_keyboards = HeroCardDeckView("SELECCION TECLADO")
+        deck_linux_keyboards = HeroCardDeckView("KEYBOARD LAYOUT")
         deck_linux_keyboards.add_card(
             HeroCard(
-                title="TECLADO ESPAÑOL",
-                icon_name="ESPAÑOL",
+                title="SPANISH KEYBOARD",
+                icon_name="ES",
                 submenu=create_category_deck("linux", "es"),
             )
         )
         deck_linux_keyboards.add_card(
             HeroCard(
-                title="TECLADO INGLES",
-                icon_name="INGLES",
+                title="ENGLISH KEYBOARD",
+                icon_name="US",
                 submenu=create_category_deck("linux", "us"),
             )
         )
 
-        deck_endpoints = HeroCardDeckView("ENDPOINTS PC")
+        deck_endpoints = HeroCardDeckView("PC ENDPOINTS")
         deck_endpoints.add_card(
             HeroCard(
                 title="WINDOWS HOST",
@@ -1753,20 +1753,20 @@ class REIApp:
         )
 
         # ----------------------------------------------------
-        # LEVEL 1: Sub-menu for BOVEDA / VAULT
+        # LEVEL 1: Sub-menu for VAULT
         # ----------------------------------------------------
-        view_vault_detail = self._create_detail_view("diag_vault", "BOVEDA / VAULT")
+        view_vault_detail = self._create_detail_view("diag_vault", "VAULT")
 
         # ----------------------------------------------------
         # LEVEL 0: MAIN ROOT DECK
         # ----------------------------------------------------
         root_deck = HeroCardDeckView("MAIN")
-        root_deck.add_card(HeroCard(title="UTILIDADES", icon_name="TOOLS", submenu=deck_utilidades))
+        root_deck.add_card(HeroCard(title="UTILITIES", icon_name="TOOLS", submenu=deck_utilities))
         root_deck.add_card(HeroCard(title="SWITCHES", icon_name="SWITCH", submenu=deck_switches))
-        root_deck.add_card(HeroCard(title="ENDPOINTS PC", icon_name="ENDPOINT", submenu=deck_endpoints))
+        root_deck.add_card(HeroCard(title="PC ENDPOINTS", icon_name="ENDPOINT", submenu=deck_endpoints))
         root_deck.add_card(
             HeroCard(
-                title="BOVEDA / VAULT",
+                title="VAULT",
                 icon_name="VAULT",
                 submenu=view_vault_detail,
                 on_select=lambda: self._trigger_task("diag_vault"),
@@ -1864,8 +1864,8 @@ class REIApp:
                             elif action.action_type == ViewActionType.EXECUTE_TASK and action.task_id:
                                 self._trigger_task(action.task_id)
                         except Exception as ui_ex:
-                            logger.exception(f"Error procesando entrada '{event}' en '{curr_view.title}': {ui_ex}")
-                            formatted = format_oled_error(ui_ex, fallback_title="ERROR INTERFAZ")
+                            logger.exception(f"Error processing input '{event}' in '{curr_view.title}': {ui_ex}")
+                            formatted = format_oled_error(ui_ex, fallback_title="UI ERROR")
                             self.screen_manager.push_view(
                                 NoticeView(
                                     title=formatted.title,

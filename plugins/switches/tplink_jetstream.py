@@ -1,10 +1,10 @@
 """
-REI - Perfil Multi-Categoría para Switches TP-Link JetStream / Omada (plugins/switches/tplink_jetstream.py)
+REI - Multi-Category Profile for TP-Link JetStream / Omada Switches (plugins/switches/tplink_jetstream.py)
 
-Implementación de solo lectura con soporte de Fase 1 (GENERAL, VLANS_TRUNKS,
-MAC_TABLE y STP) usando baudrate preferido 38400 8-N-1, desactivación de
-paginación (`no clipaging`) y degradación `support_level="partial"` para que
-el reporte HTML y Gemini puedan analizar también las salidas CLI completas.
+Read-only implementation covering all 7 diagnostic categories using preferred
+38400 8-N-1 baudrate, pagination disable (`no clipaging`), and
+`support_level="partial"` so the HTML report and Gemini AI also analyze full
+CLI command outputs.
 """
 
 from collections import defaultdict
@@ -34,7 +34,7 @@ _TPLINK_CLI_ERROR_TOKENS: Final[Tuple[str, ...]] = (
     "incomplete command",
     "unknown command",
     "command not found",
-    "[error ejecutando",
+    "[error executing",
 )
 
 _TPLINK_IFACE_RE = re.compile(
@@ -70,7 +70,7 @@ _TPLINK_IDENTITY_COMMANDS: Tuple[SwitchCommand, ...] = (
     SwitchCommand(
         "version",
         "show system-info",
-        "Leyendo sistema TP-Link...",
+        "Reading TP-Link info...",
         timeout_seconds=15.0,
         fallback_commands=("show version",),
     ),
@@ -78,13 +78,13 @@ _TPLINK_IDENTITY_COMMANDS: Tuple[SwitchCommand, ...] = (
 
 _TPLINK_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
     SwitchCategory.GENERAL.value: (
-        SwitchCommand("interfaces_status", "show interface status", "Leyendo interfaces...", timeout_seconds=20.0),
-        SwitchCommand("vlans", "show vlan brief", "Leyendo VLANs...", timeout_seconds=18.0, fallback_commands=("show vlan",)),
-        SwitchCommand("stp", "show spanning-tree summary", "Revisando STP...", timeout_seconds=15.0, optional=True),
+        SwitchCommand("interfaces_status", "show interface status", "Reading interfaces...", timeout_seconds=20.0),
+        SwitchCommand("vlans", "show vlan brief", "Reading VLANs...", timeout_seconds=18.0, fallback_commands=("show vlan",)),
+        SwitchCommand("stp", "show spanning-tree summary", "Checking STP...", timeout_seconds=15.0, optional=True),
         SwitchCommand(
             "lldp",
             "show lldp neighbor-information",
-            "Buscando vecinos LLDP...",
+            "Finding LLDP peers...",
             timeout_seconds=15.0,
             optional=True,
             fallback_commands=("show lldp neighbors",),
@@ -92,7 +92,7 @@ _TPLINK_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         SwitchCommand(
             "logging",
             "show logging buffer",
-            "Revisando logs...",
+            "Checking logs...",
             requires_privileged=True,
             timeout_seconds=20.0,
             optional=True,
@@ -100,29 +100,29 @@ _TPLINK_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         ),
     ),
     SwitchCategory.VLANS_TRUNKS.value: (
-        SwitchCommand("vlans", "show vlan", "Leyendo tabla VLAN...", timeout_seconds=20.0, fallback_commands=("show vlan brief",)),
+        SwitchCommand("vlans", "show vlan", "Reading VLAN table...", timeout_seconds=20.0, fallback_commands=("show vlan brief",)),
         SwitchCommand(
             "trunks",
             "show interface switchport",
-            "Auditando switchports...",
+            "Auditing switchports...",
             timeout_seconds=22.0,
             optional=True,
             max_lines=250,
         ),
-        SwitchCommand("interfaces_status", "show interface status", "Revisando puertos...", timeout_seconds=20.0),
+        SwitchCommand("interfaces_status", "show interface status", "Checking ports...", timeout_seconds=20.0),
     ),
     SwitchCategory.MAC_TABLE.value: (
         SwitchCommand(
             "mac_count",
             "show mac address-table count",
-            "Contando tabla MAC...",
+            "Counting MAC table...",
             timeout_seconds=15.0,
             optional=True,
         ),
         SwitchCommand(
             "mac_dynamic",
             "show mac address-table dynamic",
-            "Leyendo tabla MAC...",
+            "Reading MAC table...",
             timeout_seconds=25.0,
             fallback_commands=("show mac address-table",),
             max_lines=350,
@@ -131,17 +131,17 @@ _TPLINK_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         SwitchCommand(
             "port_security",
             "show port-security",
-            "Revisando Port-Security...",
+            "Checking Port-Security...",
             timeout_seconds=15.0,
             optional=True,
         ),
     ),
     SwitchCategory.STP.value: (
-        SwitchCommand("stp", "show spanning-tree summary", "Leyendo resumen STP...", timeout_seconds=15.0),
+        SwitchCommand("stp", "show spanning-tree summary", "Reading STP summary...", timeout_seconds=15.0),
         SwitchCommand(
             "stp_active",
             "show spanning-tree active",
-            "Revisando puertos STP...",
+            "Checking STP ports...",
             timeout_seconds=20.0,
             optional=True,
             max_lines=200,
@@ -149,18 +149,18 @@ _TPLINK_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         SwitchCommand(
             "loopback_detection",
             "show loopback-detection global",
-            "Revisando Loopback Det...",
+            "Checking Loopback Det...",
             timeout_seconds=15.0,
             optional=True,
             fallback_commands=("show loopback-detection interface",),
         ),
     ),
     SwitchCategory.INTERFACES.value: (
-        SwitchCommand("interfaces_status", "show interface status", "Leyendo interfaces...", timeout_seconds=20.0),
+        SwitchCommand("interfaces_status", "show interface status", "Reading interfaces...", timeout_seconds=20.0),
         SwitchCommand(
             "interface_errors",
             "show interface counters",
-            "Analizando contadores...",
+            "Analyzing counters...",
             timeout_seconds=22.0,
             optional=True,
             max_lines=250,
@@ -168,7 +168,7 @@ _TPLINK_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         SwitchCommand(
             "etherchannel",
             "show etherchannel summary",
-            "Revisando LAG/LACP...",
+            "Checking LAG/LACP...",
             timeout_seconds=15.0,
             optional=True,
             fallback_commands=("show lacp",),
@@ -176,7 +176,7 @@ _TPLINK_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         SwitchCommand(
             "transceivers",
             "show interface transceiver",
-            "Revisando SFP/DOM...",
+            "Checking SFP/DOM...",
             timeout_seconds=18.0,
             optional=True,
             fallback_commands=("show ddm status",),
@@ -184,7 +184,7 @@ _TPLINK_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         SwitchCommand(
             "lldp",
             "show lldp neighbor-information",
-            "Buscando vecinos LLDP...",
+            "Finding LLDP peers...",
             timeout_seconds=15.0,
             optional=True,
             fallback_commands=("show lldp neighbors",),
@@ -194,7 +194,7 @@ _TPLINK_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         SwitchCommand(
             "poe",
             "show power inline global",
-            "Consultando presupuesto PoE...",
+            "Checking PoE budget...",
             timeout_seconds=18.0,
             optional=True,
             fallback_commands=("show power inline",),
@@ -202,7 +202,7 @@ _TPLINK_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         SwitchCommand(
             "poe_ports",
             "show power inline information interface",
-            "Leyendo puertos PoE...",
+            "Reading PoE ports...",
             timeout_seconds=22.0,
             optional=True,
             fallback_commands=("show power inline configuration interface",),
@@ -210,16 +210,16 @@ _TPLINK_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         ),
     ),
     SwitchCategory.DHCP_L3.value: (
-        SwitchCommand("ip_int_brief", "show ip interface", "Revisando IP gestion...", timeout_seconds=18.0, optional=True),
-        SwitchCommand("default_gw", "show ip route", "Consultando rutas L3...", timeout_seconds=18.0, optional=True, max_lines=120),
-        SwitchCommand("dhcp_snooping", "show ip dhcp snooping", "Auditando DHCP Snooping...", timeout_seconds=18.0, optional=True),
-        SwitchCommand("arp", "show arp", "Leyendo tabla ARP...", timeout_seconds=18.0, optional=True, max_lines=200),
+        SwitchCommand("ip_int_brief", "show ip interface", "Checking mgmt IP...", timeout_seconds=18.0, optional=True),
+        SwitchCommand("default_gw", "show ip route", "Querying L3 routes...", timeout_seconds=18.0, optional=True, max_lines=120),
+        SwitchCommand("dhcp_snooping", "show ip dhcp snooping", "Auditing DHCP Snoop...", timeout_seconds=18.0, optional=True),
+        SwitchCommand("arp", "show arp", "Reading ARP table...", timeout_seconds=18.0, optional=True, max_lines=200),
     ),
 }
 
 
 class TPLinkJetStreamProfile(ISwitchProfile):
-    """Perfil de solo lectura para switches TP-Link JetStream / Omada."""
+    """Read-only profile for TP-Link JetStream / Omada switches."""
 
     @property
     def vendor_id(self) -> str:
@@ -297,9 +297,9 @@ class TPLinkJetStreamProfile(ISwitchProfile):
                 if not self.is_cli_error(out):
                     return
             except (TimeoutError, OSError, RuntimeError, ValueError) as ex:
-                logger.debug(f"[tplink_jetstream] Error aplicando '{cmd}': {ex}")
+                logger.debug(f"[tplink_jetstream] Error applying '{cmd}': {ex}")
             except Exception as ex:
-                logger.debug(f"[tplink_jetstream] Error del driver en '{cmd}': {type(ex).__name__}: {ex}")
+                logger.debug(f"[tplink_jetstream] Driver error on '{cmd}': {type(ex).__name__}: {ex}")
 
     def get_mock_outputs(self, category: str = SwitchCategory.GENERAL.value) -> Dict[str, str]:
         norm = normalize_switch_category(category)
@@ -312,7 +312,7 @@ class TPLinkJetStreamProfile(ISwitchProfile):
         if norm == SwitchCategory.VLANS_TRUNKS.value:
             return {
                 "version": sys_info,
-                "vlans": "1 default active\n10 DATOS active\n20 VOZ active\n",
+                "vlans": "1 default active\n10 DATA active\n20 VOICE active\n",
                 "trunks": "Port Gi1/0/24 Mode Trunk Native-VLAN 1 Allowed 1,10,20\n",
                 "interfaces_status": "Gi1/0/1 LinkUp 1000M Full\nGi1/0/24 LinkUp 1000M Full\n",
             }
@@ -358,7 +358,7 @@ class TPLinkJetStreamProfile(ISwitchProfile):
         return {
             "version": sys_info,
             "interfaces_status": "Gi1/0/1 LinkUp 1000M Full\nGi1/0/2 LinkDown Auto\n",
-            "vlans": "1 default active\n10 DATOS active\n",
+            "vlans": "1 default active\n10 DATA active\n",
             "stp": "Spanning Tree enabled (RSTP)\n",
         }
 
@@ -405,7 +405,7 @@ class TPLinkJetStreamProfile(ISwitchProfile):
 
         collector = FindingsCollector()
 
-        # Parseo de interfaces (estados, half-duplex y degradación 10M)
+        # Interface parsing (link states, half-duplex, and 10M degradation)
         if_out = command_outputs.get("interfaces_status", "")
         if if_out:
             connected = 0
@@ -444,12 +444,12 @@ class TPLinkJetStreamProfile(ISwitchProfile):
                 audit["interfaces"]["speed_degraded_ports"] = speed_deg
                 if hd_ports:
                     hd_txt = ", ".join(p["port"] for p in hd_ports[:4])
-                    collector.add("WARN", "Duplex", f"Puertos activos en half-duplex: {hd_txt}", "Alinear duplex en ambos extremos")
+                    collector.add("WARN", "Duplex", f"Active ports in half-duplex: {hd_txt}", "Align duplex settings on both ends")
                 if speed_deg:
                     sd_txt = ", ".join(p["port"] for p in speed_deg[:4])
-                    collector.add("WARN", "Capa 1", f"Puertos Gigabit degradados a 10M: {sd_txt}", "Revisar cableado UTP/conectores")
+                    collector.add("WARN", "Layer 1", f"Gigabit ports degraded to 10M: {sd_txt}", "Inspect UTP cabling and connectors")
 
-        # Parseo de VLANs y Trunks
+        # VLAN and Trunk parsing
         vlan_out = command_outputs.get("vlans", "")
         if vlan_out:
             vlans_list = []
@@ -468,7 +468,7 @@ class TPLinkJetStreamProfile(ISwitchProfile):
             }
             if suspended_list:
                 sv = ", ".join(v["id"] for v in suspended_list[:4])
-                collector.add("WARN", "VLANs", f"VLAN(s) inactivas/suspendidas en TP-Link: {sv}")
+                collector.add("WARN", "VLANs", f"Inactive/suspended VLAN(s) on TP-Link: {sv}")
 
         trk_out = command_outputs.get("trunks", "")
         if trk_out:
@@ -495,9 +495,9 @@ class TPLinkJetStreamProfile(ISwitchProfile):
                     "dynamic_trunks": [],
                 }
                 if len(natives) > 1:
-                    collector.add("WARN", "VLANs / Trunks", f"VLAN nativa inconsistente entre trunks ({', '.join(natives)})")
+                    collector.add("WARN", "VLANs / Trunks", f"Inconsistent native VLAN across trunks ({', '.join(natives)})")
 
-        # Parseo de EtherChannel / LACP y LLDP
+        # EtherChannel / LACP and LLDP parsing
         lag_out = command_outputs.get("etherchannel", "")
         if lag_out:
             lags: List[Dict[str, Any]] = []
@@ -526,7 +526,7 @@ class TPLinkJetStreamProfile(ISwitchProfile):
                 audit["interfaces"]["lag"] = lags
                 deg = [ch for ch in lags if ch["degraded"]]
                 if deg:
-                    collector.add("WARN", "EtherChannel / LACP", f"{len(deg)} grupo(s) LAG degradado(s)", "Ejecutar: show etherchannel summary")
+                    collector.add("WARN", "EtherChannel / LACP", f"{len(deg)} degraded LAG group(s)", "Run: show etherchannel summary")
 
         lldp_out = command_outputs.get("lldp", "")
         if lldp_out:
@@ -535,7 +535,7 @@ class TPLinkJetStreamProfile(ISwitchProfile):
                     "device_id": ml.group(2),
                     "local_intf": ml.group(1),
                     "platform": "LLDP",
-                    "port_id": ml.group(3) or "N/D",
+                    "port_id": ml.group(3) or "N/A",
                     "protocol": "LLDP",
                 }
                 for ln in lldp_out.splitlines()
@@ -545,7 +545,7 @@ class TPLinkJetStreamProfile(ISwitchProfile):
             if nbs:
                 audit["switching"]["neighbors"] = nbs[:16]
 
-        # Parseo básico de MACs si es categoría MAC_TABLE
+        # Basic MAC table parsing for MAC_TABLE category
         mac_out = command_outputs.get("mac_dynamic", "")
         mac_cnt_out = command_outputs.get("mac_count", "")
         if mac_out or mac_cnt_out:
@@ -577,23 +577,23 @@ class TPLinkJetStreamProfile(ISwitchProfile):
             }
             if multi:
                 mp = ", ".join(f"{p['port']} ({p['count']} MACs)" for p in multi[:3])
-                collector.add("WARN", "Tabla MAC", f"Puerto(s) con multiples MACs en TP-Link: {mp}")
+                collector.add("WARN", "MAC Table", f"Port(s) with multiple MACs on TP-Link: {mp}")
 
-        # Parseo básico STP / Loopback Detection
+        # Basic STP / Loopback Detection parsing
         stp_out = command_outputs.get("stp", "")
         if stp_out:
-            mode = regex_first_group(r"\b(RSTP|MSTP|STP)\b", stp_out, re.IGNORECASE) or "Activo"
-            audit["switching"]["stp"] = {"mode": mode, "root_for": "N/D", "forwarding": 0, "blocking": 0, "active": 0}
+            mode = regex_first_group(r"\b(RSTP|MSTP|STP)\b", stp_out, re.IGNORECASE) or "Active"
+            audit["switching"]["stp"] = {"mode": mode, "root_for": "N/A", "forwarding": 0, "blocking": 0, "active": 0}
         loop_out = command_outputs.get("loopback_detection", "")
         if loop_out and re.search(r"loop\s*detected|blocked", loop_out, re.IGNORECASE):
             collector.add(
                 "CRIT",
                 "Loopback Detection",
-                "Bucle detectado por Loopback Detection en switch TP-Link",
-                "Verificar puertos bloqueados con: show loopback-detection interface",
+                "Loop detected by Loopback Detection on TP-Link switch",
+                "Check blocked ports with: show loopback-detection interface",
             )
 
-        # Parseo PoE TP-Link (global + detalle por puerto)
+        # TP-Link PoE parsing (global + per-port details)
         poe_out = command_outputs.get("poe", "")
         poe_ports_out = command_outputs.get("poe_ports", "")
         if poe_out or poe_ports_out:
@@ -630,16 +630,16 @@ class TPLinkJetStreamProfile(ISwitchProfile):
                 }
                 if faulty:
                     fp = ", ".join(f"{p['port']} ({p['oper']})" for p in faulty[:4])
-                    collector.add("CRIT", "PoE", f"Falla PoE en TP-Link: {fp}", "Ejecutar: show power inline information interface")
+                    collector.add("CRIT", "PoE", f"PoE fault on TP-Link: {fp}", "Run: show power inline information interface")
                 if pct is not None and pct >= 85.0:
                     collector.add(
                         "CRIT" if pct >= 95.0 else "WARN",
                         "PoE",
-                        f"Presupuesto PoE elevado en TP-Link ({pct}%: {used_w}/{budget_w} W)",
-                        "Revisar consumo PoE con: show power inline information interface",
+                        f"High PoE budget usage on TP-Link ({pct}%: {used_w}/{budget_w} W)",
+                        "Check PoE usage with: show power inline information interface",
                     )
 
-        # Parseo DHCP Snooping / Gateway / ARP TP-Link
+        # TP-Link DHCP Snooping / Gateway / ARP parsing
         ip_out = command_outputs.get("ip_int_brief", "")
         snoop_out = command_outputs.get("dhcp_snooping", "")
         gw_out = command_outputs.get("default_gw", "")
@@ -666,8 +666,8 @@ class TPLinkJetStreamProfile(ISwitchProfile):
                 collector.add(
                     "CRIT",
                     "DHCP Snooping",
-                    "DHCP Snooping activo sin puertos trusted en TP-Link",
-                    "Configurar puerto uplink como trusted en ip dhcp snooping",
+                    "DHCP Snooping active with no trusted ports on TP-Link",
+                    "Configure uplink port as trusted under ip dhcp snooping",
                 )
 
         audit["findings"] = collector.to_list()
@@ -678,25 +678,25 @@ class TPLinkJetStreamProfile(ISwitchProfile):
         details = [
             f"Host: {hostname[:15]}",
             f"Mod:  {model[:15]}",
-            f"Puerto: {port_dev.replace('/dev/', '')} ({baudrate})",
+            f"Port: {port_dev.replace('/dev/', '')} ({baudrate})",
             f"TP-Link ({norm_cat[:10]})",
         ]
         detail_pages = [
             {
-                "title": "CONSOLA SERIAL",
+                "title": "SERIAL CONSOLE",
                 "hero": {"tag": "SW", "value": hostname[:14]},
                 "rows": [
-                    {"label": "Marca", "value": "TP-LINK"},
+                    {"label": "Vendor", "value": "TP-LINK"},
                     {"label": "Baud", "value": f"{baudrate} 8-N-1"},
-                    {"label": "Modo", "value": "Parcial/IA"},
+                    {"label": "Mode", "value": "Partial/AI"},
                 ],
             }
         ]
 
         summary = (
-            f"{hostname}: {len(collector)} alerta(s) TP-Link"
+            f"{hostname}: {len(collector)} TP-Link alert(s)"
             if len(collector) > 0
-            else f"{hostname}: Recoleccion TP-Link OK"
+            else f"{hostname}: TP-Link collection OK"
         )
 
         return SwitchAuditOutcome(

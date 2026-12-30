@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # REI - AUTONOMOUS MULTI-INTERFACE DIAGNOSTIC HUB
-# Script de Autoinstalación, Configuración de Sistema Operativo y Rollback
+# Auto-Installation, OS Configuration, and Rollback Script
 # ==============================================================================
 
 set -eo pipefail
 
 # ------------------------------------------------------------------------------
-# PALETA DE COLORES ANSI & CONFIGURACIÓN
+# ANSI COLOR PALETTE & CONFIGURATION
 # ------------------------------------------------------------------------------
 CLR_RESET="\033[0m"
 CLR_BOLD="\033[1m"
@@ -29,7 +29,7 @@ SPLASH_BIN_PATH="/usr/local/bin/rei-splash"
 PYTHON_BIN="$(command -v python3 || echo "/usr/bin/python3")"
 
 # ------------------------------------------------------------------------------
-# UTILIDADES DE RENDERIZADO CENTRADO EN TERMINAL
+# CENTERED TERMINAL RENDERING UTILITIES
 # ------------------------------------------------------------------------------
 get_cols() {
     local c
@@ -123,18 +123,17 @@ print_status() {
 }
 
 # ------------------------------------------------------------------------------
-# EDICIÓN DE config.txt (REGIÓN SIN FILTRO)
+# config.txt EDITING (UNFILTERED REGION)
 # ------------------------------------------------------------------------------
-# El firmware de la Raspberry Pi solo lee config.txt durante el arranque, y las
-# secciones [cm4]/[cm5]/[pi5]/[all] condicionan la aplicación de dtparam y
-# dtoverlay a una familia de placas concreta. Añadir líneas al final del archivo
-# con ">>" puede dejarlas dentro de una sección ajena (p. ej. [pi5]) y hacer que
-# se ignoren silenciosamente en una Zero 2 W.
+# Raspberry Pi firmware only reads config.txt at boot, and [cm4]/[cm5]/[pi5]/
+# [all] sections scope dtparam and dtoverlay lines to a specific board family.
+# Appending lines to the end of the file with ">>" can place them inside an
+# unrelated section (e.g. [pi5]) where they are silently ignored on a Zero 2 W.
 #
-# config_txt_edit <archivo> <set|remove> [línea...]
-#   set    -> elimina esas líneas de cualquier sección y las reinserta en la
-#             región sin filtro (antes del primer encabezado de sección).
-#   remove -> elimina esas líneas de cualquier sección y no reinserta nada.
+# config_txt_edit <file> <set|remove> [line...]
+#   set    -> removes those lines from any section and reinserts them in the
+#             unfiltered region (before the first section header).
+#   remove -> removes those lines from any section without reinserting them.
 config_txt_edit() {
     local file="$1"; shift
     local mode="$1"; shift
@@ -158,7 +157,7 @@ if wanted:
             text = before + "\n\n" + block + "\n" + text[header.start():]
         else:
             text = text.rstrip("\n") + "\n\n" + block
-    # Colapsa líneas en blanco sobrantes (config.txt no las usa y se acumulan).
+    # Collapse excess blank lines (config.txt does not use them and they accumulate).
     text = re.sub(r"\n{3,}", "\n\n", text)
 
 with open(path, "w") as fh:
@@ -167,50 +166,50 @@ PYEOF
 }
 
 # ------------------------------------------------------------------------------
-# VERIFICACIÓN DE PRIVILEGIOS
+# PRIVILEGE CHECK
 # ------------------------------------------------------------------------------
 check_root() {
     if [ "$EUID" -ne 0 ]; then
-        print_status "error" "Este script requiere privilegios de superusuario (root)."
-        center_text "${CLR_DIM}Por favor ejecútalo como: ${CLR_BOLD}sudo $0${CLR_RESET}"
+        print_status "error" "This script requires superuser (root) privileges."
+        center_text "${CLR_DIM}Please run it as: ${CLR_BOLD}sudo $0${CLR_RESET}"
         echo ""
         exit 1
     fi
 }
 
 # ------------------------------------------------------------------------------
-# RUTINA DE INSTALACIÓN
+# INSTALLATION ROUTINE
 # ------------------------------------------------------------------------------
 do_install() {
     check_root
     print_banner
-    center_text "${CLR_BOLD}${CLR_GREEN}INICIANDO PROCESO DE AUTOINSTALACIÓN DE REI${CLR_RESET}"
+    center_text "${CLR_BOLD}${CLR_GREEN}STARTING REI AUTO-INSTALLATION${CLR_RESET}"
     center_divider "─" 50
     echo ""
 
-    # Se pone a 1 si se han tocado los parámetros de arranque del firmware:
-    # el DT solo se reconstruye al reiniciar, no en caliente.
+    # Set to 1 if firmware boot parameters were updated:
+    # the Device Tree is only rebuilt on reboot, not at runtime.
     NEED_REBOOT=0
 
-    # 1. Validación de Entorno
-    print_status "step" "Paso 1/5: Verificando directorios y arquitectura..."
+    # 1. Environment Validation
+    print_status "step" "Step 1/5: Verifying directories and architecture..."
     if [ ! -f "${PROJECT_DIR}/main.py" ]; then
-        print_status "error" "No se encontró main.py en ${PROJECT_DIR}"
+        print_status "error" "main.py not found in ${PROJECT_DIR}"
         exit 1
     fi
 
-    # Crear directorio persistente /data si no existe
+    # Create persistent /data directory if it does not exist
     if [ ! -d "/data" ]; then
         mkdir -p /data
         chmod 755 /data
-        print_status "info" "Directorio persistente /data creado con éxito."
+        print_status "info" "Persistent /data directory created successfully."
     else
-        print_status "info" "Directorio persistente /data verificado."
+        print_status "info" "Persistent /data directory verified."
     fi
     echo ""
 
-    # 2. Instalación de Dependencias del Sistema (APT)
-    print_status "step" "Paso 2/5: Instalando paquetes del sistema operativo (APT)..."
+    # 2. System Dependencies Installation (APT)
+    print_status "step" "Step 2/5: Installing operating system packages (APT)..."
     if command -v apt-get >/dev/null 2>&1; then
         export DEBIAN_FRONTEND=noninteractive
         apt-get update -qq
@@ -245,24 +244,24 @@ do_install() {
         )
         
         apt-get install -y -qq --no-install-recommends "${apt_packages[@]}" >/dev/null 2>&1 || {
-            print_status "warn" "Instalación APT con salida detallada por advertencias..."
+            print_status "warn" "Retrying APT installation with verbose output..."
             apt-get install -y --no-install-recommends "${apt_packages[@]}"
         }
-        print_status "success" "Paquetes APT del sistema instalados correctamente."
+        print_status "success" "System APT packages installed successfully."
     else
-        print_status "warn" "Gestor apt-get no detectado. Omitiendo paso APT (sistema no-Debian)."
+        print_status "warn" "apt-get not found. Skipping APT step (non-Debian system)."
     fi
     echo ""
 
-    # 3. Habilitación de Módulos de Hardware (I2C & SPI) y Modo Silencioso
-    print_status "step" "Paso 3/5: Habilitando interfaces de hardware (I2C / SPI / USB OTG) y arranque limpio..."
+    # 3. Enable Hardware Modules (I2C & SPI) and Quiet Boot
+    print_status "step" "Step 3/5: Enabling hardware interfaces (I2C / SPI / USB OTG) and clean boot..."
     modprobe i2c-dev 2>/dev/null || true
     modprobe spi-bcm2835 2>/dev/null || true
     modprobe spidev 2>/dev/null || true
     modprobe dwc2 2>/dev/null || true
     modprobe libcomposite 2>/dev/null || true
     
-    # Habilitar en /etc/modules si no está presente
+    # Enable in /etc/modules if not already present
     if [ -f "/etc/modules" ]; then
         grep -qxF "i2c-dev" /etc/modules || echo "i2c-dev" >> /etc/modules
         grep -qxF "spi-bcm2835" /etc/modules || echo "spi-bcm2835" >> /etc/modules
@@ -271,24 +270,24 @@ do_install() {
         grep -qxF "libcomposite" /etc/modules || echo "libcomposite" >> /etc/modules
     fi
 
-    # Configuración de Raspberry Pi config.txt si existe
-    # Las líneas se escriben en la región sin filtro: el firmware solo lee
-    # config.txt al arrancar, así que un reinicio es obligatorio para que
-    # SPI (/dev/spidev0.0), I2C (/dev/i2c-1) y USB OTG (/dev/hidg0) existan.
+    # Configure Raspberry Pi config.txt if present
+    # Lines are written in the unfiltered region: firmware only reads config.txt
+    # at boot, so a reboot is mandatory for SPI (/dev/spidev0.0), I2C (/dev/i2c-1),
+    # and USB OTG (/dev/hidg0) to materialize.
     for boot_cfg in "/boot/firmware/config.txt" "/boot/config.txt"; do
         if [ -f "$boot_cfg" ]; then
             config_txt_edit "$boot_cfg" set \
                 "dtparam=spi=on" \
                 "dtparam=i2c_arm=on" \
                 "dtoverlay=dwc2,dr_mode=peripheral"
-            print_status "info" "Interfaces I2C/SPI y USB OTG (dwc2,dr_mode=peripheral) habilitadas en ${boot_cfg}"
+            print_status "info" "I2C/SPI and USB OTG (dwc2,dr_mode=peripheral) enabled in ${boot_cfg}"
             NEED_REBOOT=1
             break
         fi
     done
 
-    # 3.1 Aislamiento de Red (NetworkManager & dhcpcd) y Configuración de dnsmasq
-    print_status "info" "Configurando aislamiento de red en usb0 y servidor DHCP/DNS dnsmasq..."
+    # 3.1 Network Isolation (NetworkManager & dhcpcd) and dnsmasq Setup
+    print_status "info" "Configuring usb0 network isolation and dnsmasq DHCP/DNS server..."
     if [ -d "/etc/NetworkManager/conf.d" ] || [ -f "/etc/NetworkManager/NetworkManager.conf" ]; then
         mkdir -p /etc/NetworkManager/conf.d
         cat > "/etc/NetworkManager/conf.d/99-rei-usb.conf" << 'EOF'
@@ -296,13 +295,13 @@ do_install() {
 unmanaged-devices=interface-name:usb*;interface-name:rndis*;interface-name:ecm*
 EOF
         systemctl reload NetworkManager 2>/dev/null || nmcli general reload 2>/dev/null || true
-        print_status "info" "Regla NetworkManager unmanaged aplicada (/etc/NetworkManager/conf.d/99-rei-usb.conf)."
+        print_status "info" "NetworkManager unmanaged rule applied (/etc/NetworkManager/conf.d/99-rei-usb.conf)."
     fi
 
     if [ -f "/etc/dhcpcd.conf" ]; then
         if ! grep -q "denyinterfaces usb\* rndis\* ecm\*" /etc/dhcpcd.conf; then
             echo "denyinterfaces usb* rndis* ecm*" >> /etc/dhcpcd.conf
-            print_status "info" "Directiva denyinterfaces añadida a /etc/dhcpcd.conf."
+            print_status "info" "denyinterfaces directive added to /etc/dhcpcd.conf."
         fi
     fi
 
@@ -315,9 +314,9 @@ dhcp-authoritative
 except-interface=wlan0
 except-interface=eth0
 dhcp-range=10.0.0.2,10.0.0.10,255.255.255.0,12h
-# CRÍTICO: dhcp-option=3 vacío evita que el host tome a la Raspberry como gateway de Internet
+# CRITICAL: empty dhcp-option=3 prevents the host from using the Pi as Internet gateway
 dhcp-option=3
-# CRÍTICO: dhcp-option=6 vacío evita redirigir consultas DNS del host a la Pi
+# CRITICAL: empty dhcp-option=6 prevents redirecting host DNS queries to the Pi
 dhcp-option=6
 EOF
     if [ -f "/etc/dnsmasq.conf" ]; then
@@ -326,16 +325,16 @@ EOF
     systemctl unmask dnsmasq >/dev/null 2>&1 || true
     systemctl enable dnsmasq >/dev/null 2>&1 || true
     systemctl restart dnsmasq >/dev/null 2>&1 || true
-    print_status "info" "Configuración aislada de dnsmasq para usb0 establecida y servicio habilitado."
+    print_status "info" "Isolated dnsmasq configuration for usb0 installed and service enabled."
 
-    # 3.2 Creación del Script de Gadget Compuesto (/usr/local/bin/usb_gadget.sh)
+    # 3.2 Composite USB Gadget Script (/usr/local/bin/usb_gadget.sh)
     cat > "/usr/local/bin/usb_gadget.sh" << 'EOF'
 #!/bin/bash
 # REI_MODE=MODO_TECLADO_HID_LINUX
 modprobe libcomposite 2>/dev/null || true
 cd /sys/kernel/config/usb_gadget/ 2>/dev/null || exit 0
 
-# Limpieza rigurosa de ConfigFS en caliente
+# Thorough live ConfigFS cleanup
 for dir in /sys/kernel/config/usb_gadget/*; do
     if [ -d "$dir" ]; then
         echo "" > "$dir/UDC" 2>/dev/null || true
@@ -374,7 +373,7 @@ echo 0x0104 > idProduct
 echo 0x0102 > bcdDevice
 echo 0x0200 > bcdUSB
 
-# Declarar clase compuesta IAD (Interface Association Descriptor) para usbccgp
+# Declare composite IAD (Interface Association Descriptor) class for usbccgp
 echo 0xEF > bDeviceClass
 echo 0x02 > bDeviceSubClass
 echo 0x01 > bDeviceProtocol
@@ -388,12 +387,12 @@ mkdir -p configs/c.1/strings/0x409
 echo "Config 1" > configs/c.1/strings/0x409/configuration
 echo 250 > configs/c.1/MaxPower
 
-# Habilitar descriptores de sistema operativo de Microsoft (MS OS 1.0)
+# Enable Microsoft OS descriptors (MS OS 1.0)
 echo 1 > os_desc/use 2>/dev/null || true
 echo 0xcd > os_desc/b_vendor_code 2>/dev/null || true
 echo MSFT100 > os_desc/qw_sign 2>/dev/null || true
 
-# 1. RNDIS (Windows / Linux) - ENLAZADA PRIMERO (Interfaz 0 y 1)
+# 1. RNDIS (Windows / Linux) - BOUND FIRST (Interfaces 0 & 1)
 mkdir -p functions/rndis.usb0 2>/dev/null || true
 if [ -d functions/rndis.usb0 ]; then
     echo "02:11:22:33:44:57" > functions/rndis.usb0/host_addr 2>/dev/null || true
@@ -405,12 +404,12 @@ if [ -d functions/rndis.usb0 ]; then
     ln -s configs/c.1 os_desc 2>/dev/null || ln -s ../configs/c.1 os_desc/c.1 2>/dev/null || true
 fi
 
-# 2. Teclado HID (/dev/hidg0) - ENLAZADA SEGUNDO (Interfaz 2)
+# 2. HID Keyboard (/dev/hidg0) - BOUND SECOND (Interface 2)
 mkdir -p functions/hid.usb0
 echo 1 > functions/hid.usb0/protocol
 echo 1 > functions/hid.usb0/subclass
 echo 8 > functions/hid.usb0/report_length
-# Inyectar descriptor estándar de teclado de 63 bytes en Base64 para evitar truncamiento por bytes nulos
+# Inject standard 63-byte keyboard descriptor from Base64 to avoid null-byte truncation
 echo "BQEJBqEBBQcZ4CnnFQAlAXUBlQiBApUBdQiBA5UFdQEFCBkBKQWRApUBdQORA5UGdQgVACVlBQcZACllgQDA" | base64 -d > functions/hid.usb0/report_desc
 ln -s functions/hid.usb0 configs/c.1/ 2>/dev/null || true
 
@@ -419,7 +418,7 @@ if [ -n "$UDC_DEV" ]; then
     echo "$UDC_DEV" > UDC
 fi
 
-# 4. Configurar IP en usb0 y reiniciar dnsmasq de forma aislada
+# 4. Configure IP on usb0 and restart isolated dnsmasq
 GADGET_IP="10.0.0.1"
 if ip -4 addr show wlan0 2>/dev/null | grep -q "inet 10.0.0."; then
     GADGET_IP="172.20.0.1"
@@ -439,12 +438,12 @@ if ip link show usb0 >/dev/null 2>&1; then
     systemctl restart dnsmasq 2>/dev/null || true
 fi
 
-# Asegurar permisos de acceso a /dev/hidg0
+# Ensure read/write permissions on /dev/hidg0
 chmod 666 /dev/hidg0 2>/dev/null || true
 EOF
     chmod 755 "/usr/local/bin/usb_gadget.sh"
 
-    # 3.3 Servicio Systemd usb_gadget.service
+    # 3.3 Systemd Service usb_gadget.service
     cat > "/etc/systemd/system/usb_gadget.service" << 'EOF'
 [Unit]
 Description=USB HID/Net Gadget Initialization
@@ -461,9 +460,9 @@ EOF
     chmod 644 "/etc/systemd/system/usb_gadget.service"
     systemctl daemon-reload 2>/dev/null || true
     systemctl enable usb_gadget.service 2>/dev/null || true
-    print_status "info" "Servicio usb_gadget.service configurado y habilitado."
+    print_status "info" "usb_gadget.service configured and enabled."
 
-    # Configuración de arranque silencioso en cmdline.txt para evitar parpadeos de consola
+    # Configure quiet boot in cmdline.txt to prevent console flicker
     for cmdline_cfg in "/boot/firmware/cmdline.txt" "/boot/cmdline.txt"; do
         if [ -f "$cmdline_cfg" ]; then
             local cmdline_content
@@ -477,45 +476,45 @@ EOF
             done
             if [ "$modified" = true ]; then
                 echo "$cmdline_content" | tr -s ' ' > "$cmdline_cfg"
-                print_status "info" "Parámetros de arranque silencioso configurados en ${cmdline_cfg}"
+                print_status "info" "Quiet boot parameters configured in ${cmdline_cfg}"
             fi
             break
         fi
     done
-    print_status "success" "Configuración de buses de hardware completada."
+    print_status "success" "Hardware bus configuration completed."
     echo ""
 
-    # 4. Instalación de Dependencias de Python en Entorno Virtual (.venv)
-    print_status "step" "Paso 4/5: Configurando entorno de Python y dependencias..."
+    # 4. Python Dependencies Installation in Virtual Environment (.venv)
+    print_status "step" "Step 4/5: Setting up Python environment and dependencies..."
     local venv_dir="${PROJECT_DIR}/.venv"
     local venv_python="${venv_dir}/bin/python3"
     local venv_pip="${venv_dir}/bin/pip"
 
     if [ ! -d "${venv_dir}" ]; then
-        print_status "info" "Creando entorno virtual con acceso a librerías de hardware del sistema..."
+        print_status "info" "Creating virtual environment with access to system hardware libraries..."
         python3 -m venv --system-site-packages "${venv_dir}" || {
-            print_status "warn" "Fallo --system-site-packages. Intentando venv estándar..."
+            print_status "warn" "--system-site-packages failed. Trying standard venv..."
             python3 -m venv "${venv_dir}"
         }
     fi
 
     if [ -f "${venv_pip}" ]; then
-        print_status "info" "Actualizando herramientas base (pip, setuptools, wheel)..."
+        print_status "info" "Upgrading base tooling (pip, setuptools, wheel)..."
         "${venv_pip}" install -q --upgrade pip setuptools wheel >/dev/null 2>&1 || true
 
         if [ -f "${PROJECT_DIR}/requirements.txt" ]; then
-            print_status "info" "Instalando paquetes desde requirements.txt..."
-            # Usar --ignore-installed para evitar conflictos con paquetes de Debian sin archivo RECORD
+            print_status "info" "Installing packages from requirements.txt..."
+            # Use --ignore-installed to avoid conflicts with Debian packages lacking a RECORD file
             "${venv_pip}" install -q --prefer-binary --ignore-installed -r "${PROJECT_DIR}/requirements.txt" || {
-                print_status "warn" "Reintentando instalación con salida detallada..."
+                print_status "warn" "Retrying installation with verbose output..."
                 "${venv_pip}" install --prefer-binary --ignore-installed -r "${PROJECT_DIR}/requirements.txt"
             }
-            print_status "success" "Librerías Python instaladas correctamente en .venv."
+            print_status "success" "Python libraries installed successfully in .venv."
         else
-            print_status "warn" "No se encontró requirements.txt en ${PROJECT_DIR}"
+            print_status "warn" "requirements.txt not found in ${PROJECT_DIR}"
         fi
     else
-        print_status "warn" "No se pudo utilizar venv. Intentando instalación global con pip..."
+        print_status "warn" "Could not use venv. Attempting global installation with pip..."
         local pip_flags=("--ignore-installed")
         if pip3 install --help 2>&1 | grep -q -- '--break-system-packages'; then
             pip_flags+=("--break-system-packages")
@@ -525,15 +524,15 @@ EOF
     fi
     echo ""
 
-    # 5. Configuración de Autoinicio en el SO (Systemd Services como Superusuario)
-    print_status "step" "Paso 5/5: Configurando autoinicio del sistema (systemd)..."
+    # 5. OS Autostart Configuration (Systemd Services as Superuser)
+    print_status "step" "Step 5/5: Configuring system autostart (systemd)..."
     
     local exec_cmd="${venv_python}"
     if [ ! -f "${exec_cmd}" ]; then
         exec_cmd="${PYTHON_BIN}"
     fi
 
-    # 5.1 Pantalla de Carga Temprana (rei-splash.service)
+    # 5.1 Early Boot Splash Screen (rei-splash.service)
     cat > "${SPLASH_SERVICE_PATH}" <<EOF
 [Unit]
 Description=REI - Early Boot Splash Screen
@@ -558,14 +557,14 @@ WantedBy=basic.target sysinit.target
 EOF
     chmod 644 "${SPLASH_SERVICE_PATH}"
 
-    # 5.2 Wrapper binario en /usr/local/bin/rei-splash
+    # 5.2 Binary wrapper at /usr/local/bin/rei-splash
     cat > "${SPLASH_BIN_PATH}" <<EOF
 #!/bin/sh
 exec "${exec_cmd}" "${PROJECT_DIR}/splash.py" "\$@"
 EOF
     chmod 755 "${SPLASH_BIN_PATH}"
 
-    # 5.3 Servicio Principal de Diagnóstico (rei.service)
+    # 5.3 Main Diagnostic Service (rei.service)
     cat > "${SERVICE_PATH}" <<EOF
 [Unit]
 Description=REI - Autonomous Diagnostic Hub Service
@@ -595,71 +594,71 @@ EOF
     systemctl enable "${SPLASH_SERVICE_NAME}" >/dev/null 2>&1
     systemctl enable "${SERVICE_NAME}" >/dev/null 2>&1
     
-    print_status "info" "Lanzando pantalla de carga temprana ${SPLASH_SERVICE_NAME}..."
+    print_status "info" "Launching early boot splash screen ${SPLASH_SERVICE_NAME}..."
     systemctl restart "${SPLASH_SERVICE_NAME}" >/dev/null 2>&1 || true
 
-    print_status "info" "Iniciando servicio principal ${SERVICE_NAME}..."
+    print_status "info" "Starting main service ${SERVICE_NAME}..."
     systemctl restart "${SERVICE_NAME}" >/dev/null 2>&1 || systemctl start "${SERVICE_NAME}" >/dev/null 2>&1 || true
 
     if systemctl is-active --quiet "${SERVICE_NAME}" 2>/dev/null; then
-        print_status "success" "Servicio ${SERVICE_NAME} activo y en ejecución."
+        print_status "success" "Service ${SERVICE_NAME} is active and running."
     else
-        print_status "info" "Servicios habilitados para el próximo arranque (autoinicio configurado)."
+        print_status "info" "Services enabled for next boot (autostart configured)."
     fi
 
     if [ "${NEED_REBOOT:-0}" = "1" ]; then
         echo ""
         center_divider "━" 68
-        center_text "${CLR_BOLD}${CLR_YELLOW}⚠ REINICIO REQUERIDO${CLR_RESET}"
+        center_text "${CLR_BOLD}${CLR_YELLOW}⚠ REBOOT REQUIRED${CLR_RESET}"
         center_divider "━" 68
         echo ""
-        center_text "${CLR_WHITE}El firmware de la Raspberry Pi solo lee config.txt al arrancar.${CLR_RESET}"
-        center_text "${CLR_WHITE}Sin reiniciar no existirán:${CLR_RESET}"
-        center_text "${CLR_CYAN}/dev/spidev0.0${CLR_RESET}  (OLED SH1106 y splash de arranque)"
+        center_text "${CLR_WHITE}Raspberry Pi firmware only reads config.txt during boot.${CLR_RESET}"
+        center_text "${CLR_WHITE}Without rebooting, these device nodes will not exist:${CLR_RESET}"
+        center_text "${CLR_CYAN}/dev/spidev0.0${CLR_RESET}  (SH1106 OLED & boot splash)"
         center_text "${CLR_CYAN}/dev/i2c-1${CLR_RESET}      (PiSugar 3 UPS)"
-        center_text "${CLR_CYAN}/dev/hidg0${CLR_RESET}      (inyección HID USB)"
+        center_text "${CLR_CYAN}/dev/hidg0${CLR_RESET}      (USB HID injection)"
         echo ""
-        center_text "${CLR_BOLD}${CLR_YELLOW}Ejecuta: sudo reboot${CLR_RESET}"
+        center_text "${CLR_BOLD}${CLR_YELLOW}Run: sudo reboot${CLR_RESET}"
     fi
 
     echo ""
     center_divider "━" 68
-    center_text "${CLR_BOLD}${CLR_GREEN}✔ INSTALACIÓN DE REI COMPLETADA EXITOSAMENTE${CLR_RESET}"
+    center_text "${CLR_BOLD}${CLR_GREEN}✔ REI INSTALLATION COMPLETED SUCCESSFULLY${CLR_RESET}"
     center_divider "━" 68
     echo ""
-    center_text "${CLR_WHITE}El splash y el servicio iniciarán automáticamente al encender el gadget.${CLR_RESET}"
-    center_text "${CLR_DIM}Comandos útiles para gestión:${CLR_RESET}"
-    center_text "${CLR_CYAN}systemctl start rei.service${CLR_RESET}   • Iniciar ahora"
-    center_text "${CLR_CYAN}systemctl status rei.service${CLR_RESET}  • Ver estado"
-    center_text "${CLR_CYAN}journalctl -u rei.service -f${CLR_RESET}  • Ver logs en vivo"
+    center_text "${CLR_WHITE}The splash and main service will start automatically when powered on.${CLR_RESET}"
+    center_text "${CLR_DIM}Useful management commands:${CLR_RESET}"
+    center_text "${CLR_CYAN}systemctl start rei.service${CLR_RESET}   • Start now"
+    center_text "${CLR_CYAN}systemctl status rei.service${CLR_RESET}  • Check status"
+    center_text "${CLR_CYAN}journalctl -u rei.service -f${CLR_RESET}  • Follow live logs"
     echo ""
 }
 
 # ------------------------------------------------------------------------------
-# RUTINA DE REVERSIÓN / ROLLBACK / DESINSTALACIÓN
+# ROLLBACK / UNINSTALLATION ROUTINE
 # ------------------------------------------------------------------------------
 do_uninstall() {
     check_root
     print_banner
-    center_text "${CLR_BOLD}${CLR_YELLOW}INICIANDO PROCESO DE REVERSIÓN / DESINSTALACIÓN${CLR_RESET}"
+    center_text "${CLR_BOLD}${CLR_YELLOW}STARTING ROLLBACK / UNINSTALLATION${CLR_RESET}"
     center_divider "─" 50
     echo ""
 
-    print_status "step" "Deteniendo y deshabilitando servicios de autoinicio (${SERVICE_NAME} & ${SPLASH_SERVICE_NAME})..."
+    print_status "step" "Stopping and disabling autostart services (${SERVICE_NAME} & ${SPLASH_SERVICE_NAME})..."
     
     if systemctl is-active --quiet "${SERVICE_NAME}" 2>/dev/null; then
         systemctl stop "${SERVICE_NAME}" 2>/dev/null || true
-        print_status "info" "Servicio principal detenido."
+        print_status "info" "Main service stopped."
     fi
 
     if systemctl is-enabled --quiet "${SERVICE_NAME}" 2>/dev/null; then
         systemctl disable "${SERVICE_NAME}" 2>/dev/null || true
-        print_status "info" "Autoinicio principal deshabilitado."
+        print_status "info" "Main autostart disabled."
     fi
 
     if systemctl is-enabled --quiet "${SPLASH_SERVICE_NAME}" 2>/dev/null; then
         systemctl disable "${SPLASH_SERVICE_NAME}" 2>/dev/null || true
-        print_status "info" "Splash de arranque deshabilitado."
+        print_status "info" "Boot splash disabled."
     fi
 
     if systemctl is-active --quiet "usb_gadget.service" 2>/dev/null; then
@@ -667,116 +666,116 @@ do_uninstall() {
     fi
     if systemctl is-enabled --quiet "usb_gadget.service" 2>/dev/null; then
         systemctl disable "usb_gadget.service" 2>/dev/null || true
-        print_status "info" "Servicio usb_gadget.service deshabilitado."
+        print_status "info" "usb_gadget.service disabled."
     fi
 
     if [ -f "${SERVICE_PATH}" ]; then
         rm -f "${SERVICE_PATH}"
-        print_status "info" "Archivo de servicio ${SERVICE_PATH} eliminado."
+        print_status "info" "Service file ${SERVICE_PATH} removed."
     fi
 
     if [ -f "${SPLASH_SERVICE_PATH}" ]; then
         rm -f "${SPLASH_SERVICE_PATH}"
-        print_status "info" "Archivo de servicio ${SPLASH_SERVICE_PATH} eliminado."
+        print_status "info" "Service file ${SPLASH_SERVICE_PATH} removed."
     fi
 
     if [ -f "/etc/systemd/system/usb_gadget.service" ]; then
         rm -f "/etc/systemd/system/usb_gadget.service"
-        print_status "info" "Archivo de servicio usb_gadget.service eliminado."
+        print_status "info" "Service file usb_gadget.service removed."
     fi
 
     if [ -f "${SPLASH_BIN_PATH}" ]; then
         rm -f "${SPLASH_BIN_PATH}"
-        print_status "info" "Binario de splash ${SPLASH_BIN_PATH} eliminado."
+        print_status "info" "Splash wrapper ${SPLASH_BIN_PATH} removed."
     fi
 
     if [ -f "/usr/local/bin/usb_gadget.sh" ]; then
         rm -f "/usr/local/bin/usb_gadget.sh"
-        print_status "info" "Script /usr/local/bin/usb_gadget.sh eliminado."
+        print_status "info" "Script /usr/local/bin/usb_gadget.sh removed."
     fi
 
     if [ -f "/etc/NetworkManager/conf.d/99-rei-usb.conf" ]; then
         rm -f "/etc/NetworkManager/conf.d/99-rei-usb.conf"
         systemctl reload NetworkManager 2>/dev/null || nmcli general reload 2>/dev/null || true
-        print_status "info" "Regla NetworkManager /etc/NetworkManager/conf.d/99-rei-usb.conf eliminada."
+        print_status "info" "NetworkManager rule /etc/NetworkManager/conf.d/99-rei-usb.conf removed."
     fi
 
     if [ -f "/etc/dnsmasq.d/rei-usb.conf" ]; then
         rm -f "/etc/dnsmasq.d/rei-usb.conf"
         systemctl restart dnsmasq 2>/dev/null || true
-        print_status "info" "Configuración dnsmasq /etc/dnsmasq.d/rei-usb.conf eliminada."
+        print_status "info" "dnsmasq config /etc/dnsmasq.d/rei-usb.conf removed."
     fi
 
     if [ -f "/etc/dhcpcd.conf" ]; then
         sed -i '/denyinterfaces usb\* rndis\* ecm\*/d' /etc/dhcpcd.conf 2>/dev/null || true
-        print_status "info" "Directiva denyinterfaces removida de /etc/dhcpcd.conf."
+        print_status "info" "denyinterfaces directive removed from /etc/dhcpcd.conf."
     fi
 
-    # Rollback simétrico de los parámetros de arranque del firmware.
+    # Symmetric rollback of firmware boot parameters.
     for boot_cfg in "/boot/firmware/config.txt" "/boot/config.txt"; do
         if [ -f "$boot_cfg" ]; then
             config_txt_edit "$boot_cfg" remove \
                 "dtparam=spi=on" \
                 "dtparam=i2c_arm=on" \
                 "dtoverlay=dwc2,dr_mode=peripheral"
-            print_status "info" "Parámetros SPI/I2C/USB OTG eliminados de ${boot_cfg}."
+            print_status "info" "SPI/I2C/USB OTG parameters removed from ${boot_cfg}."
         fi
     done
 
     if [ -d "${PROJECT_DIR}/.venv" ]; then
         rm -rf "${PROJECT_DIR}/.venv"
-        print_status "info" "Entorno virtual .venv eliminado."
+        print_status "info" "Virtual environment .venv removed."
     fi
 
     systemctl daemon-reload 2>/dev/null || true
     systemctl reset-failed 2>/dev/null || true
-    print_status "success" "Configuraciones del sistema operativo revertidas."
+    print_status "success" "Operating system configurations reverted."
 
     echo ""
     center_divider "━" 68
-    center_text "${CLR_BOLD}${CLR_GREEN}✔ TODOS LOS CAMBIOS DE SISTEMA FUERON REVERTIDOS${CLR_RESET}"
+    center_text "${CLR_BOLD}${CLR_GREEN}✔ ALL SYSTEM CHANGES HAVE BEEN REVERTED${CLR_RESET}"
     center_divider "━" 68
     echo ""
-    center_text "${CLR_WHITE}Los servicios de autoinicio y splash han sido completamente removidos.${CLR_RESET}"
-    center_text "${CLR_DIM}El código fuente y datos en el repositorio permanecen intactos.${CLR_RESET}"
+    center_text "${CLR_WHITE}Autostart and splash services have been completely removed.${CLR_RESET}"
+    center_text "${CLR_DIM}Source code and repository data remain untouched.${CLR_RESET}"
     echo ""
 }
 
 # ------------------------------------------------------------------------------
-# MENÚ DE AYUDA
+# HELP MENU
 # ------------------------------------------------------------------------------
 show_help() {
     print_banner
-    center_text "${CLR_BOLD}${CLR_WHITE}OPCIONES DE LÍNEA DE COMANDOS${CLR_RESET}"
+    center_text "${CLR_BOLD}${CLR_WHITE}COMMAND-LINE OPTIONS${CLR_RESET}"
     center_divider "─" 58
     echo ""
     center_block 58 \
-        "  ${CLR_CYAN}--install, -i${CLR_RESET}        Instalación completa y autoinicio" \
-        "  ${CLR_YELLOW}--uninstall, -u, -r${CLR_RESET}  Revertir cambios y desinstalar servicio" \
-        "  ${CLR_WHITE}--help, -h${CLR_RESET}           Mostrar este mensaje de ayuda"
+        "  ${CLR_CYAN}--install, -i${CLR_RESET}        Full installation and autostart" \
+        "  ${CLR_YELLOW}--uninstall, -u, -r${CLR_RESET}  Revert changes and uninstall services" \
+        "  ${CLR_WHITE}--help, -h${CLR_RESET}           Show this help message"
     echo ""
     center_divider "─" 58
-    center_text "${CLR_DIM}Ejecutar sin argumentos abre el menú interactivo centrado.${CLR_RESET}"
+    center_text "${CLR_DIM}Running with no arguments opens the centered interactive menu.${CLR_RESET}"
     echo ""
 }
 
 # ------------------------------------------------------------------------------
-# MENÚ INTERACTIVO PRINCIPAL
+# MAIN INTERACTIVE MENU
 # ------------------------------------------------------------------------------
 interactive_menu() {
     print_banner
-    center_text "${CLR_BOLD}${CLR_WHITE}SELECCIONE UNA ACCIÓN${CLR_RESET}"
+    center_text "${CLR_BOLD}${CLR_WHITE}SELECT AN ACTION${CLR_RESET}"
     center_divider "─" 48
     echo ""
     center_block 46 \
-        "  ${CLR_CYAN}[1]${CLR_RESET} ${CLR_BOLD}Instalar dependencias y configurar autoinicio${CLR_RESET}" \
-        "  ${CLR_YELLOW}[2]${CLR_RESET} ${CLR_BOLD}Revertir cambios y desinstalar servicio${CLR_RESET}" \
-        "  ${CLR_RED}[3]${CLR_RESET} ${CLR_BOLD}Salir${CLR_RESET}"
+        "  ${CLR_CYAN}[1]${CLR_RESET} ${CLR_BOLD}Install dependencies and configure autostart${CLR_RESET}" \
+        "  ${CLR_YELLOW}[2]${CLR_RESET} ${CLR_BOLD}Revert changes and uninstall services${CLR_RESET}" \
+        "  ${CLR_RED}[3]${CLR_RESET} ${CLR_BOLD}Exit${CLR_RESET}"
     echo ""
     center_divider "─" 48
     echo ""
 
-    local prompt_text="Ingrese su opción [1-3]: "
+    local prompt_text="Enter your choice [1-3]: "
     local cols
     cols=$(get_cols)
     local pad=$(( (cols - 46) / 2 ))
@@ -793,12 +792,12 @@ interactive_menu() {
             do_uninstall
             ;;
         3)
-            center_text "${CLR_DIM}Operación cancelada por el usuario.${CLR_RESET}"
+            center_text "${CLR_DIM}Operation cancelled by user.${CLR_RESET}"
             echo ""
             exit 0
             ;;
         *)
-            print_status "error" "Opción inválida seleccionada."
+            print_status "error" "Invalid option selected."
             echo ""
             exit 1
             ;;
@@ -806,7 +805,7 @@ interactive_menu() {
 }
 
 # ------------------------------------------------------------------------------
-# PUNTO DE ENTRADA
+# ENTRYPOINT
 # ------------------------------------------------------------------------------
 main() {
     case "${1:-}" in
@@ -824,9 +823,9 @@ main() {
             ;;
         *)
             print_banner
-            print_status "error" "Argumento no reconocido: $1"
+            print_status "error" "Unrecognized argument: $1"
             echo ""
-            center_text "${CLR_DIM}Usa ${CLR_CYAN}$0 --help${CLR_RESET} ${CLR_DIM}para ver las opciones disponibles.${CLR_RESET}"
+            center_text "${CLR_DIM}Use ${CLR_CYAN}$0 --help${CLR_RESET} ${CLR_DIM}to see available options.${CLR_RESET}"
             echo ""
             exit 1
             ;;

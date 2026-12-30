@@ -1,9 +1,9 @@
 """
-REI - Perfil Genérico Seguro de Respaldo (plugins/switches/generic_serial.py)
+REI - Safe Generic Fallback Profile (plugins/switches/generic_serial.py)
 
-Captura información de solo lectura segura cuando el switch no coincide con un
-fabricante conocido (ej. banner corporativo personalizado o marca aún sin perfil
-dedicado como HPE/Allied/D-Link/Samsung) para entregarla al reporte HTML y a Gemini.
+Captures safe read-only CLI output when a switch does not match a known vendor
+(e.g., custom corporate banner or vendor without a dedicated profile) to deliver
+it to the HTML report and Gemini AI analyzer.
 """
 
 from typing import Any, Dict, List, Optional, Tuple
@@ -21,7 +21,7 @@ _GENERIC_IDENTITY_COMMANDS: Tuple[SwitchCommand, ...] = (
     SwitchCommand(
         "version",
         "show version",
-        "Consultando version...",
+        "Querying version...",
         timeout_seconds=15.0,
         fallback_commands=("show system-info", "display version", "show system"),
     ),
@@ -32,7 +32,7 @@ _GENERIC_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         SwitchCommand(
             "interfaces_status",
             "show interfaces status",
-            "Consultando puertos...",
+            "Querying ports...",
             timeout_seconds=18.0,
             optional=True,
             fallback_commands=("show interface status", "show interfaces brief", "display interface brief"),
@@ -40,7 +40,7 @@ _GENERIC_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         SwitchCommand(
             "vlans",
             "show vlan",
-            "Consultando VLANs...",
+            "Querying VLANs...",
             timeout_seconds=18.0,
             optional=True,
             fallback_commands=("show vlans", "show vlan brief", "display vlan brief"),
@@ -50,7 +50,7 @@ _GENERIC_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         SwitchCommand(
             "vlans",
             "show vlan",
-            "Consultando VLANs...",
+            "Querying VLANs...",
             timeout_seconds=18.0,
             optional=True,
             fallback_commands=("show vlans", "show vlan brief", "display vlan brief"),
@@ -58,7 +58,7 @@ _GENERIC_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         SwitchCommand(
             "trunks",
             "show interfaces trunk",
-            "Consultando trunks...",
+            "Querying trunks...",
             timeout_seconds=18.0,
             optional=True,
             fallback_commands=("show interface switchport", "display port trunk"),
@@ -68,7 +68,7 @@ _GENERIC_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         SwitchCommand(
             "mac_count",
             "show mac address-table count",
-            "Contando MACs...",
+            "Counting MACs...",
             timeout_seconds=15.0,
             optional=True,
             fallback_commands=("show mac-address-table count", "display mac-address count"),
@@ -76,7 +76,7 @@ _GENERIC_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         SwitchCommand(
             "mac_dynamic",
             "show mac address-table",
-            "Consultando tabla MAC...",
+            "Querying MAC table...",
             timeout_seconds=22.0,
             optional=True,
             fallback_commands=("show mac-address", "display mac-address"),
@@ -88,7 +88,7 @@ _GENERIC_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         SwitchCommand(
             "stp",
             "show spanning-tree summary",
-            "Consultando STP...",
+            "Querying STP...",
             timeout_seconds=18.0,
             optional=True,
             fallback_commands=("show spanning-tree", "display stp brief"),
@@ -99,7 +99,7 @@ _GENERIC_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         SwitchCommand(
             "interfaces_status",
             "show interfaces status",
-            "Consultando puertos...",
+            "Querying ports...",
             timeout_seconds=20.0,
             optional=True,
             fallback_commands=("show interface status", "show interfaces brief", "display interface brief"),
@@ -107,7 +107,7 @@ _GENERIC_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         SwitchCommand(
             "etherchannel",
             "show etherchannel summary",
-            "Consultando LAG/LACP...",
+            "Querying LAG/LACP...",
             timeout_seconds=15.0,
             optional=True,
             fallback_commands=("show lacp", "show trunks", "display link-aggregation summary"),
@@ -115,7 +115,7 @@ _GENERIC_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         SwitchCommand(
             "lldp",
             "show lldp neighbors",
-            "Consultando LLDP...",
+            "Querying LLDP...",
             timeout_seconds=15.0,
             optional=True,
             fallback_commands=("show lldp info remote-device", "display lldp neighbor-information"),
@@ -125,7 +125,7 @@ _GENERIC_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         SwitchCommand(
             "poe",
             "show power inline",
-            "Consultando PoE...",
+            "Querying PoE...",
             timeout_seconds=18.0,
             optional=True,
             fallback_commands=("show power-over-ethernet brief", "show power inline global", "display poe powersupply"),
@@ -135,7 +135,7 @@ _GENERIC_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         SwitchCommand(
             "ip_int_brief",
             "show ip interface brief",
-            "Consultando IP L3...",
+            "Querying L3 IP...",
             timeout_seconds=18.0,
             optional=True,
             fallback_commands=("show ip", "show ip interface", "display ip interface brief"),
@@ -143,7 +143,7 @@ _GENERIC_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         SwitchCommand(
             "dhcp_snooping",
             "show ip dhcp snooping",
-            "Consultando DHCP Snoop...",
+            "Querying DHCP Snoop...",
             timeout_seconds=18.0,
             optional=True,
             fallback_commands=("show dhcp-snooping", "display dhcp snooping"),
@@ -151,7 +151,7 @@ _GENERIC_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
         SwitchCommand(
             "arp",
             "show arp",
-            "Consultando tabla ARP...",
+            "Querying ARP table...",
             timeout_seconds=18.0,
             optional=True,
             fallback_commands=("show ip arp", "display arp"),
@@ -162,7 +162,7 @@ _GENERIC_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
 
 
 class GenericSerialProfile(ISwitchProfile):
-    """Perfil de respaldo de solo lectura para switches no reconocidos."""
+    """Read-only fallback profile for unrecognized switches."""
 
     @property
     def vendor_id(self) -> str:
@@ -170,7 +170,7 @@ class GenericSerialProfile(ISwitchProfile):
 
     @property
     def display_name(self) -> str:
-        return "GENERICO"
+        return "GENERIC"
 
     @property
     def netmiko_device_type(self) -> str:
@@ -214,9 +214,9 @@ class GenericSerialProfile(ISwitchProfile):
 
     def get_mock_outputs(self, category: str = SwitchCategory.GENERAL.value) -> Dict[str, str]:
         norm = normalize_switch_category(category)
-        base = {"version": "Switch Generico CLI v1.0 (Simulado)\n"}
+        base = {"version": "Generic CLI Switch v1.0 (Simulated)\n"}
         if norm == SwitchCategory.VLANS_TRUNKS.value:
-            return {**base, "vlans": "VLAN 1 Default\nVLAN 10 Datos\n", "trunks": "Port 24 Trunk Native 1\n"}
+            return {**base, "vlans": "VLAN 1 Default\nVLAN 10 Data\n", "trunks": "Port 24 Trunk Native 1\n"}
         if norm == SwitchCategory.MAC_TABLE.value:
             return {**base, "mac_dynamic": "10  00:11:22:33:44:55  Port 1\n"}
         if norm == SwitchCategory.STP.value:
@@ -240,7 +240,7 @@ class GenericSerialProfile(ISwitchProfile):
     ) -> SwitchAuditOutcome:
         ctx = context or {}
         norm_cat = normalize_switch_category(ctx.get("category"))
-        hostname = str(ctx.get("hostname_hint") or "") or "Switch-Generico"
+        hostname = str(ctx.get("hostname_hint") or "") or "Generic-Switch"
         port_dev = str(ctx.get("port_device", "/dev/ttyUSB0"))
         baudrate = int(ctx.get("baudrate", 9600))
 
@@ -256,25 +256,25 @@ class GenericSerialProfile(ISwitchProfile):
         audit["identity"].update(
             {
                 "hostname": hostname,
-                "model": "Switch CLI Generico",
-                "os_version": "Desconocida",
+                "model": "Generic CLI Switch",
+                "os_version": "Unknown",
             }
         )
 
         details = [
             f"Host: {hostname[:15]}",
-            f"Puerto: {port_dev.replace('/dev/', '')}",
+            f"Port: {port_dev.replace('/dev/', '')}",
             f"Baud: {baudrate} 8-N-1",
-            "Salida capturada (Generico)",
+            "Output captured (Generic)",
         ]
         detail_pages = [
             {
-                "title": "CONSOLA SERIAL",
+                "title": "SERIAL CONSOLE",
                 "hero": {"tag": "SW", "value": hostname[:14]},
                 "rows": [
-                    {"label": "Perfil", "value": "GENERICO"},
+                    {"label": "Profile", "value": "GENERIC"},
                     {"label": "Baud", "value": f"{baudrate} 8-N-1"},
-                    {"label": "Modo", "value": "Fallback/IA"},
+                    {"label": "Mode", "value": "Fallback/AI"},
                 ],
             }
         ]
@@ -285,7 +285,7 @@ class GenericSerialProfile(ISwitchProfile):
             category=norm_cat,
             hostname=hostname,
             overall_status="OK",
-            summary=f"{hostname}: Captura generica OK",
+            summary=f"{hostname}: Generic capture OK",
             details=details,
             detail_pages=detail_pages,
             switch_audit=audit,

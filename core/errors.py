@@ -1,9 +1,9 @@
 """
-REI - Formateador Estructurado de Errores y Avisos para OLED.
+REI - Structured OLED Error and Notice Formatter.
 
-Traduce excepciones de Python, fallos de red, errores de subprocess/APT/Git,
-permisos del sistema y estados USB/HID en avisos consistentes, claros y
-accionables en español para la pantalla OLED de 128x64 px.
+Translates Python exceptions, network failures, subprocess/APT/Git errors,
+system permission issues, and USB/HID states into clear, consistent, and
+actionable English notices for the 128x64 px OLED display.
 """
 
 from dataclasses import dataclass, field
@@ -15,17 +15,17 @@ from core.parser import sanitize_oled_text
 
 
 class NoticeLevel(str, Enum):
-    """Nivel semántico unificado para avisos, alertas y cabeceras OLED."""
+    """Unified semantic level for OLED notices, alerts, and headers."""
 
     OK = "OK"
     INFO = "INFO"
-    WARNING = "AVISO"
+    WARNING = "WARN"
     ERROR = "ERROR"
 
 
 @dataclass(frozen=True)
 class FormattedNotice:
-    """Aviso estructurado listo para mostrarse en NoticeView o DetailCardView."""
+    """Structured notice ready to render in NoticeView or DetailCardView."""
 
     title: str
     lines: List[str] = field(default_factory=list)
@@ -34,7 +34,7 @@ class FormattedNotice:
 
 
 def severity_to_notice_level(value: Any) -> NoticeLevel:
-    """Convierte Severity, DiagnosticStatus o etiquetas de texto en NoticeLevel."""
+    """Converts Severity, DiagnosticStatus, or text labels into a NoticeLevel."""
     if isinstance(value, NoticeLevel):
         return value
     if isinstance(value, Severity):
@@ -55,9 +55,9 @@ def severity_to_notice_level(value: Any) -> NoticeLevel:
         return NoticeLevel.INFO
 
     token = str(value or "").strip().upper()
-    if token in ("OK", "SUCCESS", "LISTO", "CONECTADO"):
+    if token in ("OK", "SUCCESS", "READY", "CONNECTED", "LISTO", "CONECTADO"):
         return NoticeLevel.OK
-    if token in ("WARN", "WARNING", "AVISO", "ALERTA"):
+    if token in ("WARN", "WARNING", "ALERT", "AVISO", "ALERTA"):
         return NoticeLevel.WARNING
     if token in ("ERR", "ERROR", "FAIL", "FAILED", "CRIT", "CRITICAL", "FALLO"):
         return NoticeLevel.ERROR
@@ -70,14 +70,14 @@ def format_oled_error(
     fallback_title: str = "ERROR",
 ) -> FormattedNotice:
     """
-    Convierte una excepción o mensaje técnico en un aviso legible en español.
-    Evita mostrar trazas crudas, códigos Errno o textos cortados sin sentido.
+    Converts an exception or technical message into a human-readable OLED notice.
+    Avoids displaying raw tracebacks, Errno codes, or truncated unreadable text.
     """
     raw_msg = sanitize_oled_text(str(error or "")).strip()
     lower = raw_msg.lower()
     ctx = sanitize_oled_text(context).strip().upper()
 
-    # 1. Errores de conectividad / red / DNS
+    # 1. Connectivity / network / DNS errors
     if any(
         tok in lower
         for tok in (
@@ -87,41 +87,42 @@ def format_oled_error(
             "nodename nor servname",
             "could not resolve host",
             "no route to host",
+            "no connection",
             "sin conexion",
             "connection refused",
             "connection reset",
         )
     ):
         return FormattedNotice(
-            title="SIN CONEXION",
+            title="NO CONNECTION",
             lines=[
-                "No se pudo conectar a la red.",
-                "Verifique Wi-Fi o cable y reintente.",
+                "Could not reach network.",
+                "Check Wi-Fi/cable and retry.",
             ],
             level=NoticeLevel.ERROR,
         )
 
-    # 2. Timeouts / tiempo de espera agotado
+    # 2. Timeouts / wait expired
     if any(tok in lower for tok in ("timed out", "timeout", "tiempo agotado", "tiempo de espera")):
         if "hid" in lower or "usb" in lower or "HID" in ctx:
             return FormattedNotice(
-                title="TIMEOUT USB",
+                title="USB TIMEOUT",
                 lines=[
-                    "El equipo no responde por HID.",
-                    "Revise cable de datos y puerto USB.",
+                    "Host not responding on HID.",
+                    "Check data cable & USB port.",
                 ],
                 level=NoticeLevel.WARNING,
             )
         return FormattedNotice(
-            title="TIEMPO AGOTADO",
+            title="TIMED OUT",
             lines=[
-                "La operacion tardo demasiado.",
-                "Verifique conexion y reintente.",
+                "The operation took too long.",
+                "Check connection and retry.",
             ],
             level=NoticeLevel.WARNING,
         )
 
-    # 3. Permisos insuficientes
+    # 3. Insufficient permissions
     if any(
         tok in lower
         for tok in (
@@ -135,43 +136,52 @@ def format_oled_error(
         )
     ):
         return FormattedNotice(
-            title="SIN PERMISOS",
+            title="NO PERMISSION",
             lines=[
-                "Faltan privilegios de sistema.",
-                "Ejecute REI mediante rei.service.",
+                "Missing system privileges.",
+                "Run REI via rei.service.",
             ],
             level=NoticeLevel.ERROR,
         )
 
-    # 4. Dispositivo USB HID desconectado / no listo
+    # 4. USB HID device disconnected / not ready
     if any(
         tok in lower
-        for tok in ("/dev/hidg0", "hidg0", "usb desconectado", "gadget", "udc")
+        for tok in (
+            "/dev/hidg0",
+            "hidg0",
+            "usb disconnected",
+            "usb desconectado",
+            "disconnected",
+            "unplugged",
+            "gadget",
+            "udc",
+        )
     ):
         return FormattedNotice(
-            title="USB NO LISTO",
+            title="USB NOT READY",
             lines=[
-                "Interfaz USB HID no disponible.",
-                "Active Modo HID en Utilidades > USB.",
+                "USB HID interface unavailable.",
+                "Enable HID in Utilities > USB.",
             ],
             level=NoticeLevel.WARNING,
         )
 
-    # 5. Bloqueo de APT / dpkg
+    # 5. APT / dpkg lock contention
     if any(
         tok in lower
         for tok in ("could not get lock", "dpkg was interrupted", "unable to acquire the dpkg")
     ):
         return FormattedNotice(
-            title="APT OCUPADO",
+            title="APT BUSY",
             lines=[
-                "El gestor de paquetes esta en uso.",
-                "Espere unos segundos y reintente.",
+                "Package manager is in use.",
+                "Wait a few seconds and retry.",
             ],
             level=NoticeLevel.WARNING,
         )
 
-    # 6. Conflictos o fallos de Git
+    # 6. Git conflicts or repository failures
     if any(
         tok in lower
         for tok in (
@@ -183,35 +193,35 @@ def format_oled_error(
         )
     ):
         return FormattedNotice(
-            title="CONFLICTO GIT",
+            title="GIT CONFLICT",
             lines=[
-                "Existen cambios locales en REI.",
-                "Revise el repositorio antes de actualizar.",
+                "Local changes exist in REI.",
+                "Check the repo before update.",
             ],
             level=NoticeLevel.WARNING,
         )
 
-    # 7. Binario o archivo no encontrado
+    # 7. Missing binary or file
     if any(tok in lower for tok in ("no such file", "not found", "errno 2", "filenotfound")):
         return FormattedNotice(
-            title="RECURSO AUSENTE",
+            title="MISSING FILE",
             lines=[
-                "Falta un archivo o herramienta.",
-                raw_msg if len(raw_msg) <= 44 else "Revise la instalacion de REI.",
+                "A file or tool is missing.",
+                raw_msg if len(raw_msg) <= 44 else "Check the REI installation.",
             ],
             level=NoticeLevel.ERROR,
         )
 
-    # 8. Fallback limpio y legible
+    # 8. Clean, readable fallback
     title = ctx or sanitize_oled_text(fallback_title).strip().upper() or "ERROR"
     if raw_msg:
-        # Limpiar prefijos técnicos como "[Errno 111] "
+        # Strip technical prefixes such as "[Errno 111] "
         cleaned = raw_msg
         if cleaned.startswith("[Errno") and "]" in cleaned:
             cleaned = cleaned.split("]", 1)[1].strip()
-        lines = [cleaned or "Fallo inesperado en la operacion."]
+        lines = [cleaned or "Unexpected operation failure."]
     else:
-        lines = ["Ocurrio un fallo inesperado.", "Revise el registro del sistema."]
+        lines = ["An unexpected failure occurred.", "Check the system log."]
 
     return FormattedNotice(
         title=title,
@@ -224,7 +234,7 @@ def sanitize_detail_lines(
     details: Optional[List[str]],
     fallback_summary: str = "",
 ) -> List[str]:
-    """Limpia líneas de detalle preservando contenido legible y no vacío."""
+    """Sanitizes detail lines while preserving readable, non-empty content."""
     cleaned: List[str] = []
     if details:
         for item in details:
@@ -236,4 +246,3 @@ def sanitize_detail_lines(
         if txt:
             cleaned.append(txt)
     return cleaned
-

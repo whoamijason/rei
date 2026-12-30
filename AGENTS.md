@@ -7,11 +7,14 @@ package manager, no CI.
 - This is the **single** project guide: design constraints (hardware BOM, boot-time
   requirements, data contract) plus the verified operational facts below. When design and
   code disagree, read the code and update this file.
-- All user-facing strings, docstrings and most comments are **in Spanish**. Identifiers,
-  logger names and API paths are English. Keep new UI strings Spanish.
-- `main` is far behind the active `endpoint` branch (it lacks `core/ducky.py`,
-  `core/web_server.py`, `core/usb_modes.py`, `plugins/endpoints/` and the whole test
-  suite). Check `git branch` before assuming a file exists on `main`.
+- All user-facing strings, docstrings, comments, identifiers, logger names, and API paths
+  are **in English**. Keep new UI strings, docs, and comments in English.
+- For backward compatibility with existing Pi deployments and HTTP stager URLs, internal
+  `USBMode` on-disk tokens (`MODO_NORMAL`, `MODO_TECLADO_HID_LINUX`,
+  `MODO_TECLADO_HID_WIN`, `# REI_MODE=`) and `EndpointCategory` enum/URL tokens
+  (`GENERAL`, `RED`, `RENDIMIENTO`, `ESTABILIDAD`, `HARDWARE`, `ALMACENAMIENTO`,
+  `PERIFERICOS`, `DOMINIO`, `MALWARE`) are preserved verbatim while all user-facing
+  labels, reports, and prompts are English.
 
 ## Hardware (BOM) and boot-time requirements
 
@@ -41,7 +44,7 @@ by the joystick/buttons.
 
 ### USB modes (`core/usb_modes.py`)
 
-`UTILIDADES → MODO USB` switches between **normal** (`MODO_NORMAL`: host/storage, gadget
+`UTILITIES → USB MODE` switches between **normal** (`MODO_NORMAL`: host/storage, gadget
 service off) and **keyboard HID** (`MODO_TECLADO_HID_LINUX` ECM+HID or
 `MODO_TECLADO_HID_WIN` RNDIS+HID, `dwc2` peripheral + `libcomposite` with
 `functions/hid.usb0`). For all 3 modes, the change updates `config.txt`, regenerates
@@ -57,9 +60,9 @@ host mode are mutually exclusive.
 python3 -m unittest discover -s tests -v
 
 # Single test file / single test
-python3 -m unittest tests.test_ducky -v
-python3 -m unittest discover -s tests -p "test_ducky.py"
-python3 -m unittest tests.test_gemini.TestGeminiAnalyzer.test_local_fallback_analysis_ok
+python3 -m unittest tests.test_switch_cisco -v
+python3 -m unittest discover -s tests -p "test_ui_system.py"
+python3 -m unittest tests.test_serial_console.TestSerialConsoleHelpers.test_detect_vendor_passive
 
 # Run the app without touching real hardware (see Dry-run below)
 REI_DRY_RUN=1 python3 main.py
@@ -73,10 +76,12 @@ sudo ./install.sh --uninstall
 There is **no linter, formatter, type-checker or CI workflow** configured (no
 `pyproject.toml`, no `.github/`). Don't invent one; match surrounding style.
 
-`tests/test_ui.py` imports PIL at module level, so the whole module errors out without
-`Pillow` installed — the other 97 tests pass without it. Install `requirements.txt` (or
-at least `Pillow`) before trusting a test run. The QR tests additionally need
-`qrcode[pil]`; without it they fail with `_qr_image is None`.
+The test suite has **64 tests across 4 modules** (`tests/test_serial_console.py`,
+`tests/test_switch_cisco.py`, `tests/test_switch_flow.py`, `tests/test_ui_system.py`).
+`tests/test_switch_flow.py` and `tests/test_ui_system.py` import `PIL` at module level, so
+install `requirements.txt` (or at least `Pillow`) before trusting a test run. Rendering a
+real QR bitmap in `QRCodeView` additionally requires `qrcode[pil]` (gracefully degrades
+without it).
 
 ## Where things actually live
 
@@ -87,23 +92,24 @@ at least `Pillow`) before trusting a test run. The QR tests additionally need
 | `core/interfaces.py` | `IDiagnosticPlugin`, `DiagnosticResult`, `DiagnosticMetric`, `Severity`, `DiagnosticStatus` |
 | `core/manager.py` | `DiagnosticManager` — thread pool + result queue |
 | `core/web_server.py` | FastAPI/uvicorn telemetry server + mobile HTML reports |
+| `core/report_renderer.py` | Self-contained mobile HTML report renderer (SVG icons, light/dark theme, print layout) |
 | `core/gemini_analyzer.py` | Gemini client with local heuristic fallback |
 | `core/ducky.py` | HID scancode tables (US + ES/ISO dead keys) and `/dev/hidg0` writer |
 | `core/usb_modes.py` | USB gadget ConfigFS script generator |
 | `core/wifi.py` | `nmcli` / `wpa_cli` Wi-Fi scan + connect |
 | `core/pisugar.py` | PiSugar 3 UPS telemetry (I2C / sysfs / socket / simulated) |
 | `core/serial_console.py` | Serial port discovery (`/dev/ttyUSB*`, `/dev/ttyACM*`), auto-baud & passive vendor detection |
-| `core/errors.py` | `NoticeLevel`, `FormattedNotice`, `format_oled_error` — traducción de errores a avisos OLED |
+| `core/errors.py` | `NoticeLevel`, `FormattedNotice`, `format_oled_error` — technical error translation to OLED notices |
 | `plugins/endpoints/` | HID endpoint plugins (`base.py`, `hid_windows.py`, `hid_linux.py`, `windows_probes.py`, `linux_probes.py`) |
 | `plugins/switches/` | Switch CLI profiles (`base.py`, `cisco_parsers.py`, `cisco_ios.py`, `tplink_jetstream.py`, `hpe_aruba_switch.py`, `hpe_aruba_cx.py`, `hpe_comware.py`, `generic_serial.py`) |
 | `ui/display.py` | `ScreenManager`, `HeroCardDeckView`, `DetailCardView`, `NoticeView`, `UpdateProgressView`, `QRCodeView` |
-| `ui/icons.py` | `IconRenderer` — librería de iconos pixel-art 20x20 monocromáticos cacheados |
-| `ui/theme.py` | Sistema visual OLED (cabecera/pie unificados, ajuste de texto en píxeles, badges, spinner, scrollbar) |
+| `ui/icons.py` | `IconRenderer` — cached monochrome 20x20 pixel-art icon library (45 sprites / 79 names & aliases) |
+| `ui/theme.py` | Unified OLED visual system (instrument chrome, pixel-accurate text fitting, badges, spinner, scrollbar) |
 | `ui/input_handler.py` | GPIO joystick/buttons + `USBKeyboardListener` (evdev + stdin) |
 | `ui/keyboard_view.py` | Virtual on-screen keyboard (`VirtualKeyboardInputView`) |
 | `ui/keyboard_layouts.py` | USB keyboard layout detection + US/ES/Latam scancode maps |
 | `ui/wifi_password_view.py` | `WiFiPasswordView` — USB-keyboard Wi-Fi password entry |
-| `ui/console_auth_view.py` | `ConsoleCredentialView` — USB-keyboard console serial credentials (user/password/optional enable) |
+| `ui/console_auth_view.py` | `ConsoleCredentialView` — USB-keyboard serial console credentials (user/password/optional enable) |
 | `install.sh` | APT packages, `.venv`, systemd units, USB gadget setup; `do_install` / `do_uninstall` |
 | `splash.py` | Standalone early-boot splash (runs as `rei-splash.service`) |
 
@@ -181,7 +187,8 @@ virtual keyboard: the user types on a physical USB keyboard.
   visibility, `BACKSPACE` deletes, `KEY3` / `ESC` / `BACK` cancels back to the menu.
 - `ui/keyboard_layouts.py::detect_system_layout()` resolves the layout in this order:
   `settings.json` → `keyboard_layout` (unless `auto`) → `REI_KEYBOARD_LAYOUT` →
-  `/etc/default/keyboard` `XKBLAYOUT` → `/etc/vconsole.conf` `KEYMAP` → `us`.
+  `/etc/default/keyboard` `XKBLAYOUT` → `/etc/vconsole.conf` `KEYMAP` → `us` (with
+  `"latam"` fallback in `main.py` / password views when unset).
   Supported layouts: `us`, `es`, `latam` (AltGr + Shift/CapsLock, dead keys resolved
   through the composed-character path).
 - `is_real_keyboard_capabilities()` decides whether an evdev node is a real keyboard
@@ -193,11 +200,11 @@ virtual keyboard: the user types on a physical USB keyboard.
   wired to `input_handler.has_typing_input`.
 - The Zero 2 W has one OTG port: keyboard host mode and HID gadget mode (`/dev/hidg0`)
   are mutually exclusive. `main.py` passes `usb_gadget_active` from
-  `_is_usb_gadget_blocking_host()` and the view then prompts `USB en modo HID...`; it
+  `_is_usb_gadget_blocking_host()` and the view then prompts `USB in HID mode...`; it
   never switches modes automatically.
 - The input loop forwards typed characters only to views that accept text —
-  `WiFiPasswordView`, `KeyboardInputView`, or anything with `accepts_text_input = True` —
-  passing `char=self.input_handler.get_last_char()`.
+  `WiFiPasswordView`, `ConsoleCredentialView`, `KeyboardInputView`, or anything with
+  `accepts_text_input = True` — passing `char=self.input_handler.get_last_char()`.
 - Every string drawn on the panel passes through `core/parser.py`
   (`sanitize_oled_text`, `shorten_oled_label`, `wrap_oled_lines`): the bitmap font has no
   accented glyphs.
@@ -271,7 +278,7 @@ without hardware: arrow keys = joystick, `Enter` = PRESS, `Tab` = KEY2, `Esc` = 
 - Hero card geometry: clean top area without menu-name header bar, pagination dots
   in top-right (or `N/M` if >10), sleek 1px-stroke 20x20 icon centred at `(64, 24)`
   with `< >` side chevrons when >1 card, uppercase title centred at `y=46` fitted by
-  real pixel width.
+  real pixel width (budget `<= 116 px`, enforced by unit tests).
 - `KeyboardInputView` is an alias of `VirtualKeyboardInputView`; both are re-exported
   from `ui/display.py` and `ui/keyboard_view.py`.
 
@@ -292,11 +299,11 @@ workstation and drives the Pi over SSH.
 
 - SSH alias `rei-pi` → `raspi@192.168.1.222` (key-based, passwordless; defined in
   `~/.ssh/config`). `sudo` on the Pi is passwordless too.
-- The project lives at `/home/raspi/rei` on the Pi, branch `endpoint`, same git
-  remote as the workstation. `rei.service` runs it as root from the venv.
+- The project lives at `/home/raspi/rei` on the Pi, same git remote as the workstation.
+  `rei.service` runs it as root from the venv.
 - **Deploy**: `tools/deploy_pi.sh` (tar over SSH — no `rsync` on the workstation).
   It never touches `config/settings.json`, `.env` or the Pi's `.venv`.
-  Flags: `--deps`, `--tests`, `--clean`, `--no-restart`.
+  Flags: `--deps`, `--tests`, `--clean`, `--no-restart`, `--force`.
 - **OpenCode commands**: `/deploy-pi` (deploy + tests + restart), `/pi <cmd>`
   (run a command on the Pi), `/pi-logs` (tail `rei.service` journal).
 - Pi-side facts: `systemctl is-active rei.service`, `sudo journalctl -u rei.service`,
@@ -336,12 +343,12 @@ workstation and drives the Pi over SSH.
   Wi-Fi scan/connect) must honour `REI_DRY_RUN` and the narrower `REI_MOCK_*` overrides.
 - Any OS-level rule or service change goes in **both** `do_install` and `do_uninstall`
   (see "Deploy / install"); any dependency change gets reinstalled into `.venv`.
-- Keep user-facing strings and docstrings in Spanish; identifiers, logger names and API
+- Keep all user-facing strings, docstrings, comments, identifiers, logger names, and API
   paths in English.
 - **Keep documentation in sync (`README.md` + `AGENTS.md`):** after every significant
   change to REI — including new or modified plugins, switch/endpoint support scope, menu
   hierarchy, OLED controls/views, hardware/pinout, USB modes, HTTP/API routes,
   configuration keys, dependencies, test suite or `install.sh` — update `README.md`
-  (preserving its layout and Spanish prose) and `AGENTS.md` (when operational facts or
+  (preserving its layout and English prose) and `AGENTS.md` (when operational facts or
   constraints change). Verify every documented path, flag, constant and support level
   directly against the code; never leave stale or unverified claims.

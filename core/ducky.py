@@ -192,14 +192,14 @@ class DuckyInjector:
             return True, []
 
         if not os.path.exists(self.hid_device):
-            return False, ["Modo HID inactivo", "Active Modo HID en Menu", "en Utilidades > Modo USB"]
+            return False, ["HID mode inactive", "Enable HID in Menu:", "Utilities > USB Mode"]
 
         state = self.get_udc_state()
         if state == "not attached":
             return False, [
-                "Cable USB desconectado",
-                "Conecte puerto USB a PC",
-                "(Use puerto USB, no PWR)",
+                "USB disconnected",
+                "Plug USB port to PC",
+                "(Use USB, not PWR)",
             ]
         elif state in ("powered", "default", "addressed", "configured"):
             return True, []
@@ -238,14 +238,14 @@ class DuckyInjector:
             import select
             _, writable, _ = select.select([], [fd], [], 1.5)
             if not writable:
-                raise TimeoutError(f"Timeout esperando respuesta de host en {self.hid_device}")
+                raise TimeoutError(f"Timeout waiting for host response on {self.hid_device}")
             os.write(fd, report)
             time.sleep(self.polling_delay_s)
 
             # Send release report with timeout
             _, writable, _ = select.select([], [fd], [], 1.5)
             if not writable:
-                raise TimeoutError(f"Timeout esperando liberación de tecla en {self.hid_device}")
+                raise TimeoutError(f"Timeout waiting for key release on {self.hid_device}")
             os.write(fd, release)
             time.sleep(self.polling_delay_s)
         except OSError as oe:

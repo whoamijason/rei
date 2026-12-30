@@ -1,6 +1,6 @@
 """
-REI - Módulo de Interfaz OLED (ui)
-Inicialización del paquete de vistas, iconos, tema y entrada de hardware.
+REI - OLED Interface Module (ui)
+Package initialization for views, icons, theme, and hardware input.
 """
 
 from .input_handler import GPIOInputHandler, InputEvent

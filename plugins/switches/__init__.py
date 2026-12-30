@@ -1,8 +1,8 @@
 """
-REI - Registro de Perfiles de Switches (plugins/switches/__init__.py)
+REI - Switch Profile Registry (plugins/switches/__init__.py)
 
-Centraliza los perfiles por fabricante para autodetección pasiva/activa y
-selección manual desde el menú SWITCHES -> CONSOLA SERIAL.
+Centralizes per-vendor profiles for passive/active auto-detection and manual
+selection from the SWITCHES -> SERIAL CONSOLE menu.
 """
 
 from typing import Dict, List, Optional, Sequence
@@ -34,7 +34,7 @@ from .tplink_jetstream import TPLinkJetStreamProfile
 
 
 class SwitchProfileRegistry:
-    """Registro extensible de perfiles de switches por fabricante."""
+    """Extensible registry of switch profiles by vendor."""
 
     def __init__(self, profiles: Optional[Sequence[ISwitchProfile]] = None):
         self._profiles: Dict[str, ISwitchProfile] = {}
@@ -50,25 +50,25 @@ class SwitchProfileRegistry:
             self.register(prof)
 
     def register(self, profile: ISwitchProfile) -> None:
-        """Registra o reemplaza un perfil de fabricante por su vendor_id."""
+        """Registers or replaces a vendor profile by its vendor_id."""
         self._profiles[profile.vendor_id] = profile
 
     def get(self, vendor_id: Optional[str]) -> Optional[ISwitchProfile]:
-        """Obtiene un perfil registrado por su vendor_id."""
+        """Retrieves a registered profile by its vendor_id."""
         if not vendor_id:
             return None
         return self._profiles.get(vendor_id.strip().lower())
 
     def get_fallback(self) -> ISwitchProfile:
-        """Devuelve el perfil genérico de respaldo."""
+        """Returns the generic fallback profile."""
         return self._profiles.get("generic") or GenericSerialProfile()
 
     def list_profiles(self) -> List[ISwitchProfile]:
-        """Devuelve todos los perfiles registrados en orden de prioridad."""
+        """Returns all registered profiles in priority order."""
         return list(self._profiles.values())
 
     def detect_passive(self, banner: str, prompt: str = "", min_score: float = 0.25) -> Optional[ISwitchProfile]:
-        """Selecciona el perfil con mayor confianza pasiva a partir de banner y prompt."""
+        """Selects the highest-confidence profile passively from banner and prompt."""
         best_profile: Optional[ISwitchProfile] = None
         best_score = min_score
         for prof in self._profiles.values():
@@ -81,7 +81,7 @@ class SwitchProfileRegistry:
         return best_profile
 
     def detect_from_probe(self, output: str, min_score: float = 0.30) -> ISwitchProfile:
-        """Selecciona el mejor perfil tras evaluar la salida de una sonda segura."""
+        """Selects the best profile after evaluating safe probe output."""
         best_profile: Optional[ISwitchProfile] = None
         best_score = min_score
         for prof in self._profiles.values():

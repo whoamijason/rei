@@ -18,15 +18,15 @@ from PIL import Image, ImageDraw
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] REI.Splash: %(message)s")
 logger = logging.getLogger("REI.Splash")
 
-# Nodos de dispositivo que debe exponer el kernel para poder hablar con el panel.
-# El firmware de la Pi solo aplica dtparam=spi=on / dtparam=i2c_arm=on al
-# arrancar, así que el nodo puede tardar un instante en aparecer tras el boot.
+# Device nodes that the kernel must expose to communicate with the display.
+# The Pi firmware only applies dtparam=spi=on / dtparam=i2c_arm=on at boot
+# time, so the device node may take a moment to appear after startup.
 SPI_DEVICE_PATH = "/dev/spidev0.0"
 I2C_DEVICE_PATH = "/dev/i2c-1"
 
 
 def wait_for_device(path: str, timeout: float = 5.0) -> bool:
-    """Espera a que el kernel/udeg creen el nodo de dispositivo indicado."""
+    """Waits for the kernel/udev to create the specified device node."""
     deadline = time.time() + timeout
     while time.time() < deadline:
         if os.path.exists(path):
@@ -37,19 +37,19 @@ def wait_for_device(path: str, timeout: float = 5.0) -> bool:
 
 def close_interface(serial_interface) -> None:
     """
-    Cierra el bus SPI/I2C sin resetear los pines GPIO (RST/DC).
+    Closes the SPI/I2C bus without resetting GPIO pins (RST/DC).
 
-    luma llama a cleanup() al liberar el dispositivo: en el SPI eso hace
-    self._spi.close() y, solo si _managed es True, resetea RST/DC (lo que
-    borraría la imagen). Con _managed=False el cierre del bus es seguro y el
-    contenido permanece en la RAM del panel (device.persist = True).
+    luma calls cleanup() when releasing the device: on SPI this runs
+    self._spi.close() and, only when _managed is True, resets RST/DC (which
+    would clear the screen). With _managed=False closing the bus is safe and
+    the frame remains in display GDDRAM (device.persist = True).
     """
     if serial_interface is None:
         return
     try:
         serial_interface.cleanup()
     except Exception as cleanup_err:  # pragma: no cover - best effort
-        logger.debug(f"Interfaz de display: cierre sin efecto ({cleanup_err}).")
+        logger.debug(f"Display interface cleanup no-op ({cleanup_err}).")
 
 
 def render_splash_frame(width: int = 128, height: int = 64) -> Image.Image:
@@ -107,8 +107,8 @@ def display_splash(max_retries: int = 10, retry_interval: float = 0.5) -> bool:
     Enables persist=True so that SH1106 display RAM is preserved on script exit.
     Returns True if successfully sent to physical display, False otherwise.
 
-    Los fallos se registran a WARNING (no DEBUG) para que el journal del
-    servicio diga siempre POR QUÉ no se pudo escribir en el panel.
+    Failures are logged at WARNING (not DEBUG) so the service journal always
+    records WHY the display could not be written to.
     """
     buffer = render_splash_frame(128, 64)
 
@@ -117,11 +117,11 @@ def display_splash(max_retries: int = 10, retry_interval: float = 0.5) -> bool:
             from luma.core.interface.serial import i2c, spi
             from luma.oled.device import sh1106
 
-            # El nodo SPI lo crea el kernel al arrancar; puede tardar unos ms.
+            # The SPI node is created by the kernel during boot; it may take a few ms.
             if attempt == 1 and not wait_for_device(SPI_DEVICE_PATH, timeout=5.0):
                 logger.warning(
-                    f"{SPI_DEVICE_PATH} no disponible todavía "
-                    "(¿dtparam=spi=on en config.txt y reinicio?)."
+                    f"{SPI_DEVICE_PATH} is not available yet "
+                    "(is dtparam=spi=on in config.txt and rebooted?)."
                 )
 
             # 1. SPI Interface (Waveshare 1.3" OLED HAT: DC=GPIO24, RST=GPIO25, rotate=2)
@@ -164,7 +164,7 @@ def display_splash(max_retries: int = 10, retry_interval: float = 0.5) -> bool:
         except ImportError as imp_err:
             logger.error(
                 f"luma.oled dependencies not installed: {imp_err}. "
-                "Instala requirements.txt dentro del venv de REI."
+                "Install requirements.txt inside the REI venv."
             )
             return False
         except Exception as ex:

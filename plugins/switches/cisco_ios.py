@@ -1,17 +1,17 @@
 """
-REI - Perfil de Diagnóstico Cisco IOS / IOS-XE (plugins/switches/cisco_ios.py)
+REI - Cisco IOS / IOS-XE Diagnostic Profile (plugins/switches/cisco_ios.py)
 
-Implementación completa de solo lectura para switches Cisco Catalyst (validada
-especialmente para Catalyst 2960-S PoE 10G, IOS 12.2 / 15.x e IOS-XE).
+Complete read-only implementation for Cisco Catalyst switches (especially
+validated for Catalyst 2960-S PoE 10G, IOS 12.2 / 15.x, and IOS-XE).
 
-Soporta las 7 categorías canónicas (Fase 1 + Fase 2):
-- GENERAL (PROBLEMAS GENERALES): chasis, CPU/RAM, PoE, interfaces, CRC, err-disabled, VLANs, STP, CDP/LLDP, logs
-- VLANS_TRUNKS (VLANS Y TRUNKS): VLANs activas/suspendidas, trunks, Native VLAN, VLANs permitidas faltantes, VTP
-- MAC_TABLE (TABLA MAC / SEG.): tabla CAM, puertos access con múltiples MACs, MAC flapping, Port-Security
-- STP (BUCLES Y STP): modo STP, Root Bridge, tormentas TCN recientes, puertos inconsistentes, BPDU Guard
-- INTERFACES (PUERTOS Y ENLACES): CRC/FCS, half-duplex, degradación 10/100M, err-disabled, EtherChannel/LACP, óptica SFP (DOM), CDP/LLDP
-- POE (POE Y ENERGIA): presupuesto total/uso, puertos faulty/power-deny, PoE police (overdrawn), puertos PoE apagados y PSU
-- DHCP_L3 (DHCP, ARP Y L3): DHCP Snooping (sin puerto trusted = CRIT), drops DAI/Snooping, tabla ARP, SVIs y default gateway
+Supports all 7 canonical categories (Phase 1 + Phase 2):
+- GENERAL (GENERAL ISSUES): chassis, CPU/RAM, PoE, interfaces, CRC, err-disabled, VLANs, STP, CDP/LLDP, logs
+- VLANS_TRUNKS (VLANS & TRUNKS): active/suspended VLANs, trunks, Native VLAN, missing allowed VLANs, VTP
+- MAC_TABLE (MAC TABLE / SEC.): CAM table, multi-MAC access ports, MAC flapping, Port-Security
+- STP (LOOPS & STP): STP mode, Root Bridge, recent TCN storms, inconsistent ports, BPDU Guard
+- INTERFACES (PORTS & LINKS): CRC/FCS, half-duplex, 10/100M degradation, err-disabled, EtherChannel/LACP, SFP optics (DOM), CDP/LLDP
+- POE (POE & POWER): total budget/usage, faulty/power-deny ports, PoE police (overdrawn), manually disabled PoE ports, and PSU
+- DHCP_L3 (DHCP, ARP & L3): DHCP Snooping (no trusted port = CRIT), DAI/Snooping drops, ARP table, SVIs, and default gateway
 """
 
 import logging
@@ -70,31 +70,31 @@ from .cisco_parsers import (
 logger = logging.getLogger("REI.Switches.CiscoIOS")
 
 # =============================================================================
-# BATERÍAS DE COMANDOS DE SOLO LECTURA POR CATEGORÍA
+# READ-ONLY COMMAND BATTERIES BY CATEGORY
 # =============================================================================
 
 _CISCO_IDENTITY_COMMANDS: Tuple[SwitchCommand, ...] = (
-    SwitchCommand("version", "show version", "Leyendo version IOS...", timeout_seconds=20.0),
+    SwitchCommand("version", "show version", "Reading IOS version...", timeout_seconds=20.0),
 )
 
 _CISCO_GENERAL_COMMANDS: Tuple[SwitchCommand, ...] = (
-    SwitchCommand("version", "show version", "Leyendo version IOS...", timeout_seconds=20.0),
-    SwitchCommand("env", "show env all", "Revisando sensores...", timeout_seconds=15.0, optional=True),
-    SwitchCommand("cpu", "show processes cpu | include CPU", "Consultando CPU...", timeout_seconds=15.0),
-    SwitchCommand("memory", "show processes memory | include Processor Pool", "Consultando RAM...", timeout_seconds=15.0),
-    SwitchCommand("poe", "show power inline", "Revisando estado PoE...", timeout_seconds=25.0, optional=True),
-    SwitchCommand("interfaces_status", "show interfaces status", "Leyendo interfaces...", timeout_seconds=25.0),
-    SwitchCommand("ip_int_brief", "show ip interface brief", "Revisando IP gestion...", timeout_seconds=20.0),
-    SwitchCommand("interface_errors", "show interfaces counters errors", "Analizando errores CRC...", timeout_seconds=25.0),
-    SwitchCommand("err_disabled", "show interfaces status err-disabled", "Buscando err-disabled...", timeout_seconds=15.0),
-    SwitchCommand("vlans", "show vlan brief", "Leyendo VLANs...", timeout_seconds=20.0),
-    SwitchCommand("stp", "show spanning-tree summary", "Revisando Spanning-Tree...", timeout_seconds=15.0),
-    SwitchCommand("cdp", "show cdp neighbors", "Buscando vecinos CDP...", timeout_seconds=15.0, optional=True),
-    SwitchCommand("lldp", "show lldp neighbors", "Buscando vecinos LLDP...", timeout_seconds=15.0, optional=True),
+    SwitchCommand("version", "show version", "Reading IOS version...", timeout_seconds=20.0),
+    SwitchCommand("env", "show env all", "Checking sensors...", timeout_seconds=15.0, optional=True),
+    SwitchCommand("cpu", "show processes cpu | include CPU", "Checking CPU...", timeout_seconds=15.0),
+    SwitchCommand("memory", "show processes memory | include Processor Pool", "Checking RAM...", timeout_seconds=15.0),
+    SwitchCommand("poe", "show power inline", "Checking PoE status...", timeout_seconds=25.0, optional=True),
+    SwitchCommand("interfaces_status", "show interfaces status", "Reading interfaces...", timeout_seconds=25.0),
+    SwitchCommand("ip_int_brief", "show ip interface brief", "Checking mgmt IP...", timeout_seconds=20.0),
+    SwitchCommand("interface_errors", "show interfaces counters errors", "Checking CRC errors...", timeout_seconds=25.0),
+    SwitchCommand("err_disabled", "show interfaces status err-disabled", "Finding err-disabled...", timeout_seconds=15.0),
+    SwitchCommand("vlans", "show vlan brief", "Reading VLANs...", timeout_seconds=20.0),
+    SwitchCommand("stp", "show spanning-tree summary", "Checking Spanning-Tree...", timeout_seconds=15.0),
+    SwitchCommand("cdp", "show cdp neighbors", "Finding CDP neighbors...", timeout_seconds=15.0, optional=True),
+    SwitchCommand("lldp", "show lldp neighbors", "Finding LLDP neighbors...", timeout_seconds=15.0, optional=True),
     SwitchCommand(
         "logging",
         "show logging",
-        "Revisando eventos log...",
+        "Checking log events...",
         requires_privileged=True,
         timeout_seconds=25.0,
         max_lines=250,
@@ -102,14 +102,14 @@ _CISCO_GENERAL_COMMANDS: Tuple[SwitchCommand, ...] = (
 )
 
 _CISCO_VLANS_TRUNKS_COMMANDS: Tuple[SwitchCommand, ...] = (
-    SwitchCommand("vlans", "show vlan brief", "Leyendo tabla VLAN...", timeout_seconds=20.0),
-    SwitchCommand("trunks", "show interfaces trunk", "Auditando enlaces trunk...", timeout_seconds=20.0),
-    SwitchCommand("interfaces_status", "show interfaces status", "Revisando asignacion puertos...", timeout_seconds=25.0),
-    SwitchCommand("vtp", "show vtp status", "Consultando estado VTP...", timeout_seconds=15.0, optional=True),
+    SwitchCommand("vlans", "show vlan brief", "Reading VLAN table...", timeout_seconds=20.0),
+    SwitchCommand("trunks", "show interfaces trunk", "Auditing trunk links...", timeout_seconds=20.0),
+    SwitchCommand("interfaces_status", "show interfaces status", "Checking port VLANs...", timeout_seconds=25.0),
+    SwitchCommand("vtp", "show vtp status", "Checking VTP status...", timeout_seconds=15.0, optional=True),
     SwitchCommand(
         "logging",
         "show logging | include NATIVE_VLAN|VLAN|TRUNK|VTP",
-        "Revisando alertas VLAN...",
+        "Checking VLAN alerts...",
         requires_privileged=True,
         timeout_seconds=20.0,
         fallback_commands=("show logging",),
@@ -122,27 +122,27 @@ _CISCO_MAC_TABLE_COMMANDS: Tuple[SwitchCommand, ...] = (
     SwitchCommand(
         "mac_count",
         "show mac address-table count",
-        "Contando tabla CAM/MAC...",
+        "Counting CAM/MAC table...",
         timeout_seconds=18.0,
         fallback_commands=("show mac-address-table count",),
     ),
     SwitchCommand(
         "mac_dynamic",
         "show mac address-table dynamic",
-        "Leyendo tabla MAC...",
+        "Reading MAC table...",
         timeout_seconds=28.0,
         fallback_commands=("show mac-address-table dynamic", "show mac address-table"),
         max_lines=400,
         max_output_bytes=40960,
     ),
-    SwitchCommand("trunks", "show interfaces trunk", "Identificando trunks...", timeout_seconds=15.0, optional=True),
-    SwitchCommand("interfaces_status", "show interfaces status", "Revisando puertos activos...", timeout_seconds=25.0),
-    SwitchCommand("port_security", "show port-security", "Auditando Port-Security...", timeout_seconds=15.0, optional=True),
-    SwitchCommand("err_disabled", "show interfaces status err-disabled", "Buscando bloqueos...", timeout_seconds=15.0, optional=True),
+    SwitchCommand("trunks", "show interfaces trunk", "Identifying trunks...", timeout_seconds=15.0, optional=True),
+    SwitchCommand("interfaces_status", "show interfaces status", "Checking active ports...", timeout_seconds=25.0),
+    SwitchCommand("port_security", "show port-security", "Auditing Port-Security...", timeout_seconds=15.0, optional=True),
+    SwitchCommand("err_disabled", "show interfaces status err-disabled", "Finding port blocks...", timeout_seconds=15.0, optional=True),
     SwitchCommand(
         "logging",
         "show logging | include MACFLAP|MATM|PORT_SECURITY",
-        "Buscando MAC flapping...",
+        "Finding MAC flapping...",
         requires_privileged=True,
         timeout_seconds=20.0,
         fallback_commands=("show logging",),
@@ -152,23 +152,23 @@ _CISCO_MAC_TABLE_COMMANDS: Tuple[SwitchCommand, ...] = (
 )
 
 _CISCO_STP_COMMANDS: Tuple[SwitchCommand, ...] = (
-    SwitchCommand("stp", "show spanning-tree summary", "Leyendo resumen STP...", timeout_seconds=15.0),
-    SwitchCommand("stp_root", "show spanning-tree root", "Identificando Root Bridge...", timeout_seconds=18.0, optional=True),
-    SwitchCommand("stp_inconsistent", "show spanning-tree inconsistentports", "Buscando puertos inconsistentes...", timeout_seconds=15.0, optional=True),
+    SwitchCommand("stp", "show spanning-tree summary", "Reading STP summary...", timeout_seconds=15.0),
+    SwitchCommand("stp_root", "show spanning-tree root", "Finding Root Bridge...", timeout_seconds=18.0, optional=True),
+    SwitchCommand("stp_inconsistent", "show spanning-tree inconsistentports", "Finding inconsistent...", timeout_seconds=15.0, optional=True),
     SwitchCommand(
         "stp_detail",
         "show spanning-tree detail | include is executing|from|Number of topology|changed",
-        "Analizando cambios TCN...",
+        "Analyzing TCN changes...",
         timeout_seconds=22.0,
         fallback_commands=("show spanning-tree detail",),
         optional=True,
         max_lines=250,
     ),
-    SwitchCommand("err_disabled", "show interfaces status err-disabled", "Revisando BPDU Guard...", timeout_seconds=15.0),
+    SwitchCommand("err_disabled", "show interfaces status err-disabled", "Checking BPDU Guard...", timeout_seconds=15.0),
     SwitchCommand(
         "logging",
         "show logging | include SPANTREE|BPDUGUARD|ERR_DISABLE",
-        "Revisando eventos STP...",
+        "Checking STP events...",
         requires_privileged=True,
         timeout_seconds=20.0,
         fallback_commands=("show logging",),
@@ -178,25 +178,25 @@ _CISCO_STP_COMMANDS: Tuple[SwitchCommand, ...] = (
 )
 
 _CISCO_INTERFACES_COMMANDS: Tuple[SwitchCommand, ...] = (
-    SwitchCommand("interfaces_status", "show interfaces status", "Leyendo estado puertos...", timeout_seconds=25.0),
-    SwitchCommand("interface_errors", "show interfaces counters errors", "Analizando errores CRC...", timeout_seconds=25.0),
-    SwitchCommand("err_disabled", "show interfaces status err-disabled", "Buscando err-disabled...", timeout_seconds=15.0),
-    SwitchCommand("etherchannel", "show etherchannel summary", "Auditando EtherChannel/LACP...", timeout_seconds=15.0, optional=True),
+    SwitchCommand("interfaces_status", "show interfaces status", "Reading port status...", timeout_seconds=25.0),
+    SwitchCommand("interface_errors", "show interfaces counters errors", "Checking CRC errors...", timeout_seconds=25.0),
+    SwitchCommand("err_disabled", "show interfaces status err-disabled", "Finding err-disabled...", timeout_seconds=15.0),
+    SwitchCommand("etherchannel", "show etherchannel summary", "Auditing EtherChannel...", timeout_seconds=15.0, optional=True),
     SwitchCommand(
         "transceivers",
         "show interfaces transceiver detail",
-        "Midiendo optica SFP/DOM...",
+        "Reading SFP/DOM optics...",
         timeout_seconds=20.0,
         fallback_commands=("show interfaces transceiver",),
         optional=True,
         max_lines=220,
     ),
-    SwitchCommand("cdp", "show cdp neighbors", "Buscando vecinos CDP...", timeout_seconds=15.0, optional=True),
-    SwitchCommand("lldp", "show lldp neighbors", "Buscando vecinos LLDP...", timeout_seconds=15.0, optional=True),
+    SwitchCommand("cdp", "show cdp neighbors", "Finding CDP neighbors...", timeout_seconds=15.0, optional=True),
+    SwitchCommand("lldp", "show lldp neighbors", "Finding LLDP neighbors...", timeout_seconds=15.0, optional=True),
     SwitchCommand(
         "logging",
         "show logging | include LINK-3-UPDOWN|DUPLEX_MISMATCH|ERR_DISABLE|EC-",
-        "Revisando logs enlace...",
+        "Checking link logs...",
         requires_privileged=True,
         timeout_seconds=20.0,
         fallback_commands=("show logging",),
@@ -206,21 +206,21 @@ _CISCO_INTERFACES_COMMANDS: Tuple[SwitchCommand, ...] = (
 )
 
 _CISCO_POE_COMMANDS: Tuple[SwitchCommand, ...] = (
-    SwitchCommand("poe", "show power inline", "Midiendo presupuesto PoE...", timeout_seconds=25.0, optional=True),
-    SwitchCommand("poe_police", "show power inline police", "Revisando PoE police...", timeout_seconds=20.0, optional=True),
+    SwitchCommand("poe", "show power inline", "Measuring PoE budget...", timeout_seconds=25.0, optional=True),
+    SwitchCommand("poe_police", "show power inline police", "Checking PoE police...", timeout_seconds=20.0, optional=True),
     SwitchCommand(
         "env",
         "show env power",
-        "Verificando fuentes PSU...",
+        "Checking PSU units...",
         timeout_seconds=15.0,
         fallback_commands=("show env all",),
         optional=True,
     ),
-    SwitchCommand("interfaces_status", "show interfaces status", "Correlacionando puertos...", timeout_seconds=25.0, optional=True),
+    SwitchCommand("interfaces_status", "show interfaces status", "Correlating ports...", timeout_seconds=25.0, optional=True),
     SwitchCommand(
         "logging",
         "show logging | include ILPOWER|POWER|ENV",
-        "Revisando eventos PoE...",
+        "Checking PoE events...",
         requires_privileged=True,
         timeout_seconds=20.0,
         fallback_commands=("show logging",),
@@ -230,23 +230,23 @@ _CISCO_POE_COMMANDS: Tuple[SwitchCommand, ...] = (
 )
 
 _CISCO_DHCP_L3_COMMANDS: Tuple[SwitchCommand, ...] = (
-    SwitchCommand("ip_int_brief", "show ip interface brief", "Revisando interfaces L3...", timeout_seconds=20.0),
+    SwitchCommand("ip_int_brief", "show ip interface brief", "Checking L3 interfaces...", timeout_seconds=20.0),
     SwitchCommand(
         "default_gw",
         "show ip default-gateway",
-        "Consultando gateway...",
+        "Checking gateway...",
         timeout_seconds=15.0,
         fallback_commands=("show ip route",),
         optional=True,
         max_lines=120,
     ),
-    SwitchCommand("dhcp_snooping", "show ip dhcp snooping", "Auditando DHCP Snooping...", timeout_seconds=18.0, optional=True),
-    SwitchCommand("dhcp_snoop_stats", "show ip dhcp snooping statistics", "Contando drops DHCP...", timeout_seconds=15.0, optional=True),
-    SwitchCommand("dai_stats", "show ip arp inspection statistics", "Auditando ARP Inspection...", timeout_seconds=15.0, optional=True),
+    SwitchCommand("dhcp_snooping", "show ip dhcp snooping", "Auditing DHCP Snooping...", timeout_seconds=18.0, optional=True),
+    SwitchCommand("dhcp_snoop_stats", "show ip dhcp snooping statistics", "Counting DHCP drops...", timeout_seconds=15.0, optional=True),
+    SwitchCommand("dai_stats", "show ip arp inspection statistics", "Auditing ARP Inspect...", timeout_seconds=15.0, optional=True),
     SwitchCommand(
         "arp",
         "show ip arp",
-        "Leyendo tabla ARP...",
+        "Reading ARP table...",
         timeout_seconds=20.0,
         fallback_commands=("show arp",),
         optional=True,
@@ -255,7 +255,7 @@ _CISCO_DHCP_L3_COMMANDS: Tuple[SwitchCommand, ...] = (
     SwitchCommand(
         "logging",
         "show logging | include DHCP_SNOOPING|SW_DAI|ARP",
-        "Revisando alertas L2/L3...",
+        "Checking L2/L3 alerts...",
         requires_privileged=True,
         timeout_seconds=20.0,
         fallback_commands=("show logging",),
@@ -276,13 +276,13 @@ _CISCO_CATEGORY_MAP: Dict[str, Tuple[SwitchCommand, ...]] = {
 
 
 # =============================================================================
-# DATOS SIMULADOS REALISTAS (CATALYST 2960-S POE 10G) PARA DRY-RUN Y TESTS
+# REALISTIC MOCK DATA (CATALYST 2960-S POE 10G) FOR DRY-RUN AND TESTS
 # =============================================================================
 
 def get_mock_cisco_2960s_outputs(category: str = SwitchCategory.GENERAL.value) -> Dict[str, str]:
     """
-    Genera salidas realistas de un Cisco Catalyst 2960-S PoE 10G (WS-C2960S-48FPD-L)
-    para pruebas offline y modo REI_DRY_RUN=1 según la categoría solicitada.
+    Generate realistic Cisco Catalyst 2960-S PoE 10G (WS-C2960S-48FPD-L) outputs
+    for offline testing and REI_DRY_RUN=1 mode according to the requested category.
     """
     norm_cat = normalize_switch_category(category)
 
@@ -322,10 +322,10 @@ def get_mock_cisco_2960s_outputs(category: str = SwitchCategory.GENERAL.value) -
         ),
         "interfaces_status": (
             "Port      Name               Status       Vlan       Duplex  Speed Type\n"
-            "Gi1/0/1   AP-PISO1           connected    10         a-full  a-1000 10/100/1000BaseTX\n"
-            "Gi1/0/2   TEL-RECEP          connected    20         a-full  a-100  10/100/1000BaseTX\n"
+            "Gi1/0/1   AP-FLOOR1          connected    10         a-full  a-1000 10/100/1000BaseTX\n"
+            "Gi1/0/2   PHONE-RECEP        connected    20         a-full  a-100  10/100/1000BaseTX\n"
             "Gi1/0/3   USR-LAB03          err-disabled 10         auto    auto   10/100/1000BaseTX\n"
-            "Gi1/0/4   LIBRE              notconnect   10         auto    auto   10/100/1000BaseTX\n"
+            "Gi1/0/4   FREE               notconnect   10         auto    auto   10/100/1000BaseTX\n"
             "Te1/0/1   UPLINK-CORE        connected    trunk      a-full  a-10G  SFP-10GBase-SR\n"
             "Te1/0/2   UPLINK-BKP         notconnect   trunk      auto    auto   Not Present\n"
         ),
@@ -348,9 +348,9 @@ def get_mock_cisco_2960s_outputs(category: str = SwitchCategory.GENERAL.value) -
         "vlans": (
             "VLAN Name                             Status    Ports\n"
             "1    default                          active    Gi1/0/4\n"
-            "10   DATOS                            active    Gi1/0/1, Gi1/0/3\n"
-            "20   VOZ                              active    Gi1/0/2\n"
-            "99   GESTION                          active\n"
+            "10   DATA                             active    Gi1/0/1, Gi1/0/3\n"
+            "20   VOICE                            active    Gi1/0/2\n"
+            "99   MGMT                             active\n"
         ),
         "stp": (
             "Switch is in rapid-pvst mode\n"
@@ -361,7 +361,7 @@ def get_mock_cisco_2960s_outputs(category: str = SwitchCategory.GENERAL.value) -
         "cdp": (
             "Device ID        Local Intrfce     Holdtme    Capability  Platform  Port ID\n"
             "CORE-3850        Ten 1/0/1         148             R S I  WS-C3850  Ten 1/1/1\n"
-            "AP-PISO1         Gig 1/0/1         132             T B I  AIR-CAP27 Gig 0\n"
+            "AP-FLOOR1        Gig 1/0/1         132             T B I  AIR-CAP27 Gig 0\n"
         ),
         "lldp": (
             "Device ID           Local Intf     Hold-time  Capability      Port ID\n"
@@ -384,10 +384,10 @@ def get_mock_cisco_2960s_outputs(category: str = SwitchCategory.GENERAL.value) -
             "vlans": (
                 "VLAN Name                             Status    Ports\n"
                 "1    default                          active    Gi1/0/4, Gi1/0/5\n"
-                "10   DATOS                            active    Gi1/0/1, Gi1/0/3\n"
-                "20   VOZ                              active    Gi1/0/2\n"
-                "30   INVITADOS                        suspend\n"
-                "99   GESTION                          active\n"
+                "10   DATA                             active    Gi1/0/1, Gi1/0/3\n"
+                "20   VOICE                            active    Gi1/0/2\n"
+                "30   GUESTS                           suspend\n"
+                "99   MGMT                             active\n"
             ),
             "trunks": (
                 "Port        Mode             Encapsulation  Status        Native vlan\n"
@@ -405,10 +405,10 @@ def get_mock_cisco_2960s_outputs(category: str = SwitchCategory.GENERAL.value) -
             ),
             "interfaces_status": (
                 "Port      Name               Status       Vlan       Duplex  Speed Type\n"
-                "Gi1/0/1   AP-PISO1           connected    10         a-full  a-1000 10/100/1000BaseTX\n"
-                "Gi1/0/2   TEL-RECEP          connected    20         a-full  a-100  10/100/1000BaseTX\n"
-                "Gi1/0/5   PC-MESA05          connected    1          a-full  a-1000 10/100/1000BaseTX\n"
-                "Gi1/0/24  SW-PISO2           connected    trunk      a-full  a-1000 10/100/1000BaseTX\n"
+                "Gi1/0/1   AP-FLOOR1          connected    10         a-full  a-1000 10/100/1000BaseTX\n"
+                "Gi1/0/2   PHONE-RECEP        connected    20         a-full  a-100  10/100/1000BaseTX\n"
+                "Gi1/0/5   PC-DESK05          connected    1          a-full  a-1000 10/100/1000BaseTX\n"
+                "Gi1/0/24  SW-FLOOR2          connected    trunk      a-full  a-1000 10/100/1000BaseTX\n"
                 "Te1/0/1   UPLINK-CORE        connected    trunk      a-full  a-10G  SFP-10GBase-SR\n"
             ),
             "vtp": (
@@ -419,7 +419,7 @@ def get_mock_cisco_2960s_outputs(category: str = SwitchCategory.GENERAL.value) -
                 "Configuration Revision          : 0\n"
             ),
             "logging": (
-                "*Mar  1 09:05:11.100: %CDP-4-NATIVE_VLAN_MISMATCH: Native VLAN mismatch discovered on GigabitEthernet1/0/24 (1), with SW-PISO2 GigabitEthernet0/24 (99).\n"
+                "*Mar  1 09:05:11.100: %CDP-4-NATIVE_VLAN_MISMATCH: Native VLAN mismatch discovered on GigabitEthernet1/0/24 (1), with SW-FLOOR2 GigabitEthernet0/24 (99).\n"
             ),
         }
 
@@ -465,7 +465,7 @@ def get_mock_cisco_2960s_outputs(category: str = SwitchCategory.GENERAL.value) -
             ),
             "err_disabled": (
                 "Port      Name               Status       Reason               Err-disabled Vl\n"
-                "Gi1/0/5   USR-OFICINA        err-disabled psecure-violation\n"
+                "Gi1/0/5   USR-OFFICE         err-disabled psecure-violation\n"
             ),
             "logging": (
                 "*Mar  1 10:15:22.004: %SW_MATM-4-MACFLAP_NOTIF: Host 001a.2b3c.0001 in vlan 10 is flapping between port Gi1/0/6 and port Te1/0/1\n"
@@ -506,8 +506,8 @@ def get_mock_cisco_2960s_outputs(category: str = SwitchCategory.GENERAL.value) -
             "version": base_general["version"],
             "interfaces_status": (
                 "Port      Name               Status       Vlan       Duplex  Speed Type\n"
-                "Gi1/0/1   AP-PISO1           connected    10         a-full  a-1000 10/100/1000BaseTX\n"
-                "Gi1/0/2   IMP-CONTA          connected    10         a-half  a-10   10/100/1000BaseTX\n"
+                "Gi1/0/1   AP-FLOOR1          connected    10         a-full  a-1000 10/100/1000BaseTX\n"
+                "Gi1/0/2   PRN-ACCT           connected    10         a-half  a-10   10/100/1000BaseTX\n"
                 "Gi1/0/3   USR-LAB03          err-disabled 10         auto    auto   10/100/1000BaseTX\n"
                 "Te1/0/1   UPLINK-CORE-1      connected    trunk      a-full  a-10G  SFP-10GBase-SR\n"
                 "Te1/0/2   UPLINK-CORE-2      notconnect   trunk      auto    auto   SFP-10GBase-SR\n"
@@ -613,11 +613,11 @@ def get_mock_cisco_2960s_outputs(category: str = SwitchCategory.GENERAL.value) -
 
 
 # =============================================================================
-# PERFIL CISCO IOS / IOS-XE
+# CISCO IOS / IOS-XE PROFILE
 # =============================================================================
 
 class CiscoIOSProfile(ISwitchProfile):
-    """Perfil completo de solo lectura para switches Cisco IOS / IOS-XE."""
+    """Full read-only profile for Cisco IOS / IOS-XE switches."""
 
     @property
     def vendor_id(self) -> str:
@@ -690,12 +690,12 @@ class CiscoIOSProfile(ISwitchProfile):
             try:
                 connection.send_command(cmd, read_timeout=4)
             except (TimeoutError, OSError, RuntimeError, ValueError) as ex:
-                logger.debug(f"[cisco_ios] No se pudo aplicar '{cmd}': {ex}")
+                logger.debug(f"[cisco_ios] Could not apply '{cmd}': {ex}")
             except Exception as ex:
-                logger.debug(f"[cisco_ios] Error aplicando '{cmd}': {type(ex).__name__}: {ex}")
+                logger.debug(f"[cisco_ios] Error applying '{cmd}': {type(ex).__name__}: {ex}")
 
     # -------------------------------------------------------------------------
-    # EVALUADORES MODULARES POR CATEGORÍA
+    # MODULAR EVALUATORS BY CATEGORY
     # -------------------------------------------------------------------------
 
     def _evaluate_general(
@@ -725,7 +725,7 @@ class CiscoIOSProfile(ISwitchProfile):
                 for item in if_st["err_disabled_from_status"]
             ]
 
-        audit["identity"]["management_ip"] = mgmt_ips[0]["ip"] if mgmt_ips else "Sin IP SVI"
+        audit["identity"]["management_ip"] = mgmt_ips[0]["ip"] if mgmt_ips else "No SVI IP"
         audit["identity"]["management_interfaces"] = mgmt_ips
         audit["health"] = {"cpu": cpu, "memory": mem, "environment": env}
         audit["poe"] = poe
@@ -743,15 +743,15 @@ class CiscoIOSProfile(ISwitchProfile):
 
         for env_issue in env.get("issues", []):
             sev = "CRIT" if any(k in env_issue.upper() for k in ("FAIL", "FAULT", "CRIT", "RED")) else "WARN"
-            collector.add(sev, "Hardware", env_issue, "Verificar chasis y ventilacion con: show env all")
+            collector.add(sev, "Hardware", env_issue, "Verify chassis and cooling with: show env all")
 
         if err_dis:
             ports_txt = ", ".join(f"{e['port']} ({e['reason']})" for e in err_dis[:4])
             collector.add(
                 "CRIT",
                 "Interfaces",
-                f"{len(err_dis)} puerto(s) en err-disabled: {ports_txt}",
-                "Corregir causa raiz y reactivar puerto con: shutdown / no shutdown",
+                f"{len(err_dis)} port(s) in err-disabled: {ports_txt}",
+                "Resolve root cause and re-enable port with: shutdown / no shutdown",
             )
 
         if poe.get("faulty_ports"):
@@ -759,33 +759,33 @@ class CiscoIOSProfile(ISwitchProfile):
             collector.add(
                 "CRIT",
                 "PoE",
-                f"Falla PoE en puerto(s): {p_txt}",
-                "Revisar cableado/equipo PoE y ejecutar: show power inline detail",
+                f"PoE fault on port(s): {p_txt}",
+                "Inspect cabling/PoE device and run: show power inline detail",
             )
         elif poe.get("usage_pct") is not None and poe["usage_pct"] >= 85.0:
             collector.add(
                 "WARN",
                 "PoE",
-                f"Presupuesto PoE elevado ({poe['usage_pct']}%)",
-                "Revisar presupuesto por puerto con: show power inline",
+                f"High PoE budget usage ({poe['usage_pct']}%)",
+                "Check per-port budget with: show power inline",
             )
 
         if cpu.get("cpu_5m") is not None and cpu["cpu_5m"] >= 85:
-            collector.add("CRIT", "CPU", f"Carga crítica de CPU (5 min: {cpu['cpu_5m']}%)", "Revisar: show processes cpu sorted")
+            collector.add("CRIT", "CPU", f"Critical CPU load (5 min: {cpu['cpu_5m']}%)", "Check: show processes cpu sorted")
         elif cpu.get("cpu_5m") is not None and cpu["cpu_5m"] >= 70:
-            collector.add("WARN", "CPU", f"Carga elevada de CPU (5 min: {cpu['cpu_5m']}%)", "Revisar: show processes cpu history")
+            collector.add("WARN", "CPU", f"Elevated CPU load (5 min: {cpu['cpu_5m']}%)", "Check: show processes cpu history")
 
         if mem.get("usage_pct") is not None and mem["usage_pct"] >= 90.0:
-            collector.add("WARN", "Memoria", f"Uso elevado de memoria ({mem['usage_pct']}%)", "Revisar: show processes memory sorted")
+            collector.add("WARN", "Memory", f"High memory usage ({mem['usage_pct']}%)", "Check: show processes memory sorted")
 
         if if_errs:
             top_e = if_errs[0]
             sev = "WARN" if top_e["total"] >= 10 else "INFO"
             collector.add(
                 sev,
-                "Capa 1/2",
-                f"{len(if_errs)} puerto(s) con errores L1/L2 (mayor: {top_e['port']} con {top_e['total']} errores)",
-                f"Validar cable/transceptor en {top_e['port']} con: show interface {top_e['port']}",
+                "Layer 1/2",
+                f"{len(if_errs)} port(s) with L1/L2 errors (highest: {top_e['port']} with {top_e['total']} errors)",
+                f"Check cable/transceiver on {top_e['port']} with: show interface {top_e['port']}",
             )
 
         if if_st.get("half_duplex_ports"):
@@ -793,8 +793,8 @@ class CiscoIOSProfile(ISwitchProfile):
             collector.add(
                 "WARN",
                 "Duplex",
-                f"Puertos activos en half-duplex: {hd}",
-                "Alinear autonegociacion speed/duplex en ambos extremos del enlace",
+                f"Active ports in half-duplex: {hd}",
+                "Align speed/duplex auto-negotiation on both link ends",
             )
 
     def _evaluate_vlans_trunks(
@@ -809,7 +809,7 @@ class CiscoIOSProfile(ISwitchProfile):
         vtp = parse_vtp_status(command_outputs.get("vtp", ""))
         logs = parse_logging(command_outputs.get("logging", ""))
 
-        # Identificar puertos activos asignados a VLAN 1 cuando existen otras VLANs de datos
+        # Identify active ports assigned to VLAN 1 when other data VLANs exist
         non_default_vlans = [v for v in vlans.get("vlans", []) if v["id"] != "1" and v["status"] == "active"]
         vlan1_active_ports = [
             p["port"]
@@ -817,7 +817,7 @@ class CiscoIOSProfile(ISwitchProfile):
             if p["status"] == "connected" and p["vlan"] == "1"
         ]
 
-        # Verificar si alguna VLAN local activa con puertos asignados no está permitida en los trunks
+        # Check if any active local VLAN with assigned ports is missing from trunk allowed lists
         trunks_list = trunks_info.get("trunks", [])
         missing_on_trunks: List[Dict[str, Any]] = []
         if trunks_list:
@@ -853,21 +853,21 @@ class CiscoIOSProfile(ISwitchProfile):
         audit["switching"]["trunks"] = trunks_info
         audit["logging"] = logs
 
-        # Reglas de hallazgos VLANs / Trunks
+        # VLAN / Trunk finding rules
         if native_mismatch_logs:
             collector.add(
                 "CRIT",
                 "VLANs / Trunks",
-                f"Native VLAN mismatch detectado en syslog ({len(native_mismatch_logs)} evento(s))",
-                "Alinear 'switchport trunk native vlan' en ambos extremos del trunk",
+                f"Native VLAN mismatch detected in syslog ({len(native_mismatch_logs)} event(s))",
+                "Align 'switchport trunk native vlan' on both ends of the trunk",
             )
         elif len(trunks_info.get("native_vlans", [])) > 1:
             n_txt = ", ".join(trunks_info["native_vlans"])
             collector.add(
                 "WARN",
                 "VLANs / Trunks",
-                f"VLAN nativa inconsistente entre trunks ({n_txt})",
-                "Validar configuracion de VLAN nativa con: show interfaces trunk",
+                f"Inconsistent native VLAN across trunks ({n_txt})",
+                "Verify native VLAN configuration with: show interfaces trunk",
             )
 
         suspended = vlans.get("suspended_vlans", [])
@@ -876,20 +876,20 @@ class CiscoIOSProfile(ISwitchProfile):
             collector.add(
                 "WARN",
                 "VLANs",
-                f"{len(suspended)} VLAN(s) suspendida(s) o no soportadas: {s_txt}",
-                "Activar VLAN requerida con: vlan <id> -> state active",
+                f"{len(suspended)} suspended or unsupported VLAN(s): {s_txt}",
+                "Activate required VLAN with: vlan <id> -> state active",
             )
 
         if missing_on_trunks:
             sample = ", ".join(
-                f"VLAN {m['vlan_id']} fuera de {','.join(m['trunks'][:2])}"
+                f"VLAN {m['vlan_id']} missing on {','.join(m['trunks'][:2])}"
                 for m in missing_on_trunks[:3]
             )
             collector.add(
                 "WARN",
                 "Trunks",
-                f"VLAN(s) locales no permitidas en trunk: {sample}",
-                "Ajustar lista permitida con: switchport trunk allowed vlan add <id>",
+                f"Local VLAN(s) not allowed on trunk: {sample}",
+                "Update allowed list with: switchport trunk allowed vlan add <id>",
             )
 
         if trunks_info.get("dynamic_trunks"):
@@ -897,8 +897,8 @@ class CiscoIOSProfile(ISwitchProfile):
             collector.add(
                 "INFO",
                 "Trunks",
-                f"Trunk(s) negociados por DTP dinamico: {dt}",
-                "Fijar encapsulacion y modo con: switchport mode trunk / switchport nonegotiate",
+                f"Trunk(s) negotiated via dynamic DTP: {dt}",
+                "Hardcode encapsulation and mode with: switchport mode trunk / switchport nonegotiate",
             )
 
         if vlan1_active_ports and non_default_vlans:
@@ -906,16 +906,16 @@ class CiscoIOSProfile(ISwitchProfile):
             collector.add(
                 "WARN",
                 "VLANs",
-                f"{len(vlan1_active_ports)} puerto(s) activo(s) en VLAN 1 default: {vp}",
-                "Reasignar puertos de usuario a su VLAN de datos/voz correspondiente",
+                f"{len(vlan1_active_ports)} active port(s) in default VLAN 1: {vp}",
+                "Reassign user ports to their proper data/voice VLAN",
             )
 
         if vtp and vtp.get("mode", "").lower() in ("server", "client") and int(vtp.get("revision") or 0) > 0:
             collector.add(
                 "INFO",
                 "VTP",
-                f"VTP en modo {vtp['mode']} (dominio '{vtp.get('domain') or 'sin dominio'}', rev {vtp['revision']})",
-                "Verificar dominio/revision VTP antes de conectar switches adicionales",
+                f"VTP in {vtp['mode']} mode (domain '{vtp.get('domain') or 'no domain'}', rev {vtp['revision']})",
+                "Verify VTP domain/revision before connecting additional switches",
             )
 
     def _evaluate_mac_table(
@@ -965,22 +965,22 @@ class CiscoIOSProfile(ISwitchProfile):
         audit["switching"]["l2_security"] = {"port_security": port_sec}
         audit["logging"] = logs
 
-        # Hallazgos de tabla MAC y Port-Security
+        # MAC table and Port-Security findings
         if macflap_events:
             collector.add(
                 "CRIT",
-                "Tabla MAC",
-                f"MAC flapping detectado en syslog ({len(macflap_events)} evento(s))",
-                "Investigar bucle L2 o puente mal configurado en los puertos reportados por MACFLAP",
+                "MAC Table",
+                f"MAC flapping detected in syslog ({len(macflap_events)} event(s))",
+                "Investigate L2 loop or misconfigured bridge on ports reported by MACFLAP",
             )
 
         if mac_dyn["duplicate_macs"]:
             dup = mac_dyn["duplicate_macs"][0]
             collector.add(
                 "CRIT",
-                "Tabla MAC",
-                f"{len(mac_dyn['duplicate_macs'])} MAC(s) duplicada(s) en la misma VLAN (ej. {dup['mac']} en {', '.join(dup['ports'][:2])})",
-                "Verificar puertos implicados con: show mac address-table address <mac>",
+                "MAC Table",
+                f"{len(mac_dyn['duplicate_macs'])} duplicate MAC(s) in same VLAN (e.g. {dup['mac']} on {', '.join(dup['ports'][:2])})",
+                "Inspect involved ports with: show mac address-table address <mac>",
             )
 
         if port_sec.get("violation_ports"):
@@ -988,8 +988,8 @@ class CiscoIOSProfile(ISwitchProfile):
             collector.add(
                 "CRIT",
                 "Port-Security",
-                f"Violaciones de Port-Security en {len(port_sec['violation_ports'])} puerto(s): {vp}",
-                "Verificar equipo conectado y revisar: show port-security interface <puerto>",
+                f"Port-Security violations on {len(port_sec['violation_ports'])} port(s): {vp}",
+                "Verify connected device and inspect: show port-security interface <port>",
             )
 
         psec_err = [e for e in err_dis if "psecure" in e.get("reason", "").lower()]
@@ -998,8 +998,8 @@ class CiscoIOSProfile(ISwitchProfile):
             collector.add(
                 "CRIT",
                 "Port-Security",
-                f"Puerto(s) bloqueado(s) en err-disabled por Port-Security: {pe}",
-                "Validar MAC autorizada y reactivar puerto con: shutdown / no shutdown",
+                f"Port(s) blocked in err-disabled by Port-Security: {pe}",
+                "Verify authorized MAC and re-enable port with: shutdown / no shutdown",
             )
 
         usage_pct = mac_count.get("usage_pct")
@@ -1007,18 +1007,18 @@ class CiscoIOSProfile(ISwitchProfile):
             sev = "CRIT" if usage_pct >= 95.0 else "WARN"
             collector.add(
                 sev,
-                "Tabla CAM",
-                f"Saturacion elevada de tabla MAC ({usage_pct}%: {total_macs}/{mac_count['capacity']})",
-                "Auditar posible MAC flooding y revisar envejecimiento con: show mac address-table aging-time",
+                "CAM Table",
+                f"High MAC table saturation ({usage_pct}%: {total_macs}/{mac_count['capacity']})",
+                "Audit possible MAC flooding and check aging with: show mac address-table aging-time",
             )
 
         if mac_dyn["multi_mac_access_ports"]:
             mp = ", ".join(f"{p['port']} ({p['count']} MACs)" for p in mac_dyn["multi_mac_access_ports"][:3])
             collector.add(
                 "WARN",
-                "Tabla MAC",
-                f"Puerto(s) access con multiples MACs (posible mini-switch): {mp}",
-                "Verificar si existe switch/hub no gestionado o AP en modo bridge en esos puertos",
+                "MAC Table",
+                f"Access port(s) with multiple MACs (possible mini-switch): {mp}",
+                "Check for unmanaged switch/hub or bridge-mode AP on those ports",
             )
 
     def _evaluate_stp(
@@ -1056,8 +1056,8 @@ class CiscoIOSProfile(ISwitchProfile):
             collector.add(
                 "CRIT",
                 "STP / BPDU Guard",
-                f"Puerto(s) bloqueado(s) por proteccion STP: {bp}",
-                "Desconectar switch/bucle no autorizado y validar: show spanning-tree interface <puerto>",
+                f"Port(s) blocked by STP protection: {bp}",
+                "Disconnect unauthorized switch/loop and verify: show spanning-tree interface <port>",
             )
 
         if inconsistent:
@@ -1065,8 +1065,8 @@ class CiscoIOSProfile(ISwitchProfile):
             collector.add(
                 "CRIT",
                 "Spanning Tree",
-                f"{len(inconsistent)} puerto(s) STP inconsistente(s): {inc}",
-                "Corregir inconsistencia STP/PVID y verificar: show spanning-tree inconsistentports",
+                f"{len(inconsistent)} inconsistent STP port(s): {inc}",
+                "Resolve STP/PVID inconsistency and verify: show spanning-tree inconsistentports",
             )
 
         unstable = tcn.get("unstable_vlans", [])
@@ -1075,10 +1075,10 @@ class CiscoIOSProfile(ISwitchProfile):
             collector.add(
                 "WARN",
                 "Spanning Tree",
-                f"Inestabilidad TCN reciente en {len(unstable)} VLAN(s) "
-                f"({top_u['vlan']}: {top_u['topology_changes']} cambios, ultimo hace {top_u['last_change']} "
-                f"desde {top_u.get('last_change_from') or 'N/D'})",
-                "Habilitar PortFast en puertos de acceso y revisar enlaces fluctuantes",
+                f"Recent TCN instability in {len(unstable)} VLAN(s) "
+                f"({top_u['vlan']}: {top_u['topology_changes']} changes, last {top_u['last_change']} ago "
+                f"from {top_u.get('last_change_from') or 'N/A'})",
+                "Enable PortFast on access ports and inspect flapping links",
             )
 
         if local_root_vlans:
@@ -1086,8 +1086,8 @@ class CiscoIOSProfile(ISwitchProfile):
             collector.add(
                 "INFO",
                 "Root Bridge",
-                f"Este switch actua como Root Bridge local en: {rv}",
-                "Confirmar si este equipo debe ser Root Bridge o ajustar prioridad STP en el Core",
+                f"This switch acts as local Root Bridge for: {rv}",
+                "Confirm whether this switch should be Root Bridge or adjust Core STP priority",
             )
 
     def _evaluate_interfaces(
@@ -1132,8 +1132,8 @@ class CiscoIOSProfile(ISwitchProfile):
             collector.add(
                 "CRIT",
                 "Interfaces",
-                f"{len(err_dis)} puerto(s) en err-disabled: {ports_txt}",
-                "Corregir causa y reactivar puerto con: shutdown / no shutdown",
+                f"{len(err_dis)} port(s) in err-disabled: {ports_txt}",
+                "Resolve cause and re-enable port with: shutdown / no shutdown",
             )
 
         degraded_lag = [ch for ch in lag if ch.get("degraded")]
@@ -1143,8 +1143,8 @@ class CiscoIOSProfile(ISwitchProfile):
             collector.add(
                 sev,
                 "EtherChannel / LACP",
-                f"{len(degraded_lag)} grupo(s) LAG degradado(s): {lag_txt}",
-                "Verificar estado de miembros con: show etherchannel summary y show lacp neighbor",
+                f"{len(degraded_lag)} degraded LAG group(s): {lag_txt}",
+                "Verify member state with: show etherchannel summary and show lacp neighbor",
             )
 
         dom_alerts = [tr for tr in transceivers if tr.get("status") in ("WARN", "CRIT")]
@@ -1152,9 +1152,9 @@ class CiscoIOSProfile(ISwitchProfile):
             msg_detail = "; ".join(tr.get("alerts", [])[:2])
             collector.add(
                 tr["status"],
-                "Optica SFP",
-                f"Transceptor {tr['port']}: {msg_detail}",
-                f"Inspeccionar fibra/SFP en {tr['port']} con: show interfaces {tr['port']} transceiver detail",
+                "SFP Optics",
+                f"Transceiver {tr['port']}: {msg_detail}",
+                f"Inspect fiber/SFP on {tr['port']} with: show interfaces {tr['port']} transceiver detail",
             )
 
         if if_st.get("half_duplex_ports"):
@@ -1162,8 +1162,8 @@ class CiscoIOSProfile(ISwitchProfile):
             collector.add(
                 "WARN",
                 "Duplex",
-                f"Puertos activos en half-duplex: {hd}",
-                "Alinear autonegociacion speed/duplex en ambos extremos del enlace",
+                f"Active ports in half-duplex: {hd}",
+                "Align speed/duplex auto-negotiation on both link ends",
             )
 
         speed_10 = [p for p in if_st.get("speed_degraded_ports", []) if p.get("severity") == "WARN"]
@@ -1172,17 +1172,17 @@ class CiscoIOSProfile(ISwitchProfile):
             s10 = ", ".join(f"{p['port']} ({p['speed']})" for p in speed_10[:4])
             collector.add(
                 "WARN",
-                "Capa 1",
-                f"Puerto(s) Gigabit degradados a 10 Mbps: {s10}",
-                "Revisar pares de cableado UTP/conectores RJ45 en los puertos degradados",
+                "Layer 1",
+                f"Gigabit port(s) degraded to 10 Mbps: {s10}",
+                "Inspect UTP cable pairs and RJ45 connectors on degraded ports",
             )
         elif speed_100:
             s100 = ", ".join(p["port"] for p in speed_100[:4])
             collector.add(
                 "INFO",
-                "Capa 1",
-                f"Puerto(s) Gigabit negociados a 100 Mbps: {s100}",
-                "Confirmar si el equipo conectado es FastEthernet (ej. telefono IP) o cableado de 2 pares",
+                "Layer 1",
+                f"Gigabit port(s) negotiated at 100 Mbps: {s100}",
+                "Confirm whether connected device is FastEthernet (e.g. IP phone) or 2-pair cabling",
             )
 
         if if_errs:
@@ -1190,9 +1190,9 @@ class CiscoIOSProfile(ISwitchProfile):
             sev = "WARN" if top_e["total"] >= 10 else "INFO"
             collector.add(
                 sev,
-                "Capa 1/2",
-                f"{len(if_errs)} puerto(s) con errores L1/L2 (mayor: {top_e['port']} con {top_e['total']} errores)",
-                f"Revisar cable/transceptor en {top_e['port']} con: show interface {top_e['port']}",
+                "Layer 1/2",
+                f"{len(if_errs)} port(s) with L1/L2 errors (highest: {top_e['port']} with {top_e['total']} errors)",
+                f"Inspect cable/transceiver on {top_e['port']} with: show interface {top_e['port']}",
             )
 
     def _evaluate_poe(
@@ -1223,8 +1223,8 @@ class CiscoIOSProfile(ISwitchProfile):
             collector.add(
                 "INFO",
                 "PoE",
-                "El switch no reporta soporte PoE o 'show power inline' no esta disponible en este modelo",
-                "Confirmar si el modelo de switch incluye fuente PoE integrada",
+                "Switch does not report PoE support or 'show power inline' is unavailable on this model",
+                "Confirm whether this switch model includes an integrated PoE power supply",
             )
             return
 
@@ -1233,8 +1233,8 @@ class CiscoIOSProfile(ISwitchProfile):
             collector.add(
                 "CRIT",
                 "PoE",
-                f"Falla de alimentacion PoE en {len(poe['faulty_ports'])} puerto(s): {p_txt}",
-                "Revisar corto/cableado/dispositivo PD y ejecutar: show power inline <puerto> detail",
+                f"PoE power fault on {len(poe['faulty_ports'])} port(s): {p_txt}",
+                "Check short/cabling/PD device and run: show power inline <port> detail",
             )
 
         if poe_police.get("overdrawn_ports"):
@@ -1245,8 +1245,8 @@ class CiscoIOSProfile(ISwitchProfile):
             collector.add(
                 "CRIT",
                 "PoE Police",
-                f"Sobreconsumo PoE (overdrawn) detectado en: {ov}",
-                "Verificar clase IEEE 802.3af/at del equipo y politica 'power inline police'",
+                f"PoE overdraw (overdrawn) detected on: {ov}",
+                "Verify IEEE 802.3af/at device class and 'power inline police' policy",
             )
 
         usage_pct = poe.get("usage_pct")
@@ -1254,27 +1254,27 @@ class CiscoIOSProfile(ISwitchProfile):
             collector.add(
                 "CRIT",
                 "PoE",
-                f"Presupuesto PoE critico ({usage_pct}%: {poe.get('used_watts')}/{poe.get('budget_watts')} W)",
-                "Redistribuir cargas PoE o ampliar presupuesto de fuente inmediatamente",
+                f"Critical PoE budget ({usage_pct}%: {poe.get('used_watts')}/{poe.get('budget_watts')} W)",
+                "Redistribute PoE loads or expand PSU budget immediately",
             )
         elif usage_pct is not None and usage_pct >= 85.0:
             collector.add(
                 "WARN",
                 "PoE",
-                f"Presupuesto PoE elevado ({usage_pct}%: {poe.get('used_watts')}/{poe.get('budget_watts')} W)",
-                "Revisar consumos por puerto con: show power inline",
+                f"High PoE budget ({usage_pct}%: {poe.get('used_watts')}/{poe.get('budget_watts')} W)",
+                "Check per-port draw with: show power inline",
             )
 
         for env_issue in env.get("issues", []):
             sev = "CRIT" if any(k in env_issue.upper() for k in ("FAIL", "FAULT", "CRIT", "RED")) else "WARN"
-            collector.add(sev, "Fuente PSU", env_issue, "Verificar fuente de poder con: show env power")
+            collector.add(sev, "PSU", env_issue, "Verify power supply with: show env power")
 
         if ilpower_err and not poe.get("faulty_ports"):
             collector.add(
                 "WARN",
                 "PoE Syslog",
-                f"Se registraron {len(ilpower_err)} evento(s) de error ILPOWER recientes en syslog",
-                "Revisar trazas PoE con: show logging | include ILPOWER",
+                f"{len(ilpower_err)} recent ILPOWER error event(s) logged in syslog",
+                "Review PoE traces with: show logging | include ILPOWER",
             )
 
         admin_off = poe.get("admin_off_ports", [])
@@ -1283,8 +1283,8 @@ class CiscoIOSProfile(ISwitchProfile):
             collector.add(
                 "INFO",
                 "PoE",
-                f"{len(admin_off)} puerto(s) con PoE deshabilitado manualmente ('never/off'): {ao}",
-                "Si un equipo no enciende ahi, habilitar con: power inline auto",
+                f"{len(admin_off)} port(s) with PoE manually disabled ('never/off'): {ao}",
+                "If a device fails to power on there, enable with: power inline auto",
             )
 
     def _evaluate_dhcp_l3(
@@ -1302,7 +1302,7 @@ class CiscoIOSProfile(ISwitchProfile):
         logs = parse_logging(command_outputs.get("logging", ""))
 
         snooping["stats"] = snoop_stats
-        audit["identity"]["management_ip"] = mgmt_ips[0]["ip"] if mgmt_ips else "Sin IP SVI"
+        audit["identity"]["management_ip"] = mgmt_ips[0]["ip"] if mgmt_ips else "No SVI IP"
         audit["identity"]["management_interfaces"] = mgmt_ips
         audit["switching"]["l2_security"] = {
             "dhcp_snooping": snooping,
@@ -1315,31 +1315,31 @@ class CiscoIOSProfile(ISwitchProfile):
         }
         audit["logging"] = logs
 
-        # Hallazgo clásico CRÍTICO: DHCP Snooping activo en VLANs pero sin ningún puerto trusted
+        # Classic CRITICAL finding: DHCP Snooping enabled on VLANs with no trusted port
         has_active_vlans = bool(snooping.get("operational_vlans") or snooping.get("configured_vlans"))
         if snooping.get("enabled") and has_active_vlans and not snooping.get("trusted_ports"):
             collector.add(
                 "CRIT",
                 "DHCP Snooping",
-                "DHCP Snooping habilitado sin ningun puerto 'trusted' (bloqueara respuestas del servidor DHCP)",
-                "Configurar 'ip dhcp snooping trust' en el enlace uplink hacia el servidor DHCP",
+                "DHCP Snooping enabled with no 'trusted' port (will drop DHCP server replies)",
+                "Configure 'ip dhcp snooping trust' on the uplink toward the DHCP server",
             )
 
         if snoop_stats.get("dropped", 0) > 0:
             collector.add(
                 "WARN",
                 "DHCP Snooping",
-                f"DHCP Snooping descarto {snoop_stats['dropped']} paquete(s) "
+                f"DHCP Snooping dropped {snoop_stats['dropped']} packet(s) "
                 f"(untrusted: {snoop_stats.get('dropped_untrusted', 0)})",
-                "Verificar posible Rogue DHCP o puerto uplink sin 'ip dhcp snooping trust'",
+                "Check for Rogue DHCP or uplink missing 'ip dhcp snooping trust'",
             )
 
         if dai.get("total_dropped", 0) > 0:
             collector.add(
                 "WARN",
                 "ARP Inspection",
-                f"Dynamic ARP Inspection (DAI) descarto {dai['total_dropped']} trama(s) ARP",
-                "Revisar bindings DHCP Snooping y puertos trusted con: show ip arp inspection statistics",
+                f"Dynamic ARP Inspection (DAI) dropped {dai['total_dropped']} ARP frame(s)",
+                "Check DHCP Snooping bindings and trusted ports with: show ip arp inspection statistics",
             )
 
         down_svis = [
@@ -1350,38 +1350,38 @@ class CiscoIOSProfile(ISwitchProfile):
             sv = ", ".join(f"{i['interface']} ({i['ip']})" for i in down_svis[:3])
             collector.add(
                 "WARN",
-                "Gestion L3",
-                f"Interfaz SVI de gestion con protocolo caido (up/down): {sv}",
-                "Verificar que existan puertos/trunks activos en la VLAN de gestion",
+                "L3 Management",
+                f"Management SVI interface has line protocol down (up/down): {sv}",
+                "Verify active ports/trunks exist in the management VLAN",
             )
 
         if mgmt_ips and not default_gw:
             collector.add(
                 "WARN",
-                "Gestion L3",
-                "Switch con IP de gestion pero sin puerta de enlace (default-gateway) configurada",
-                "Configurar ruta de salida con: ip default-gateway <IP_GATEWAY>",
+                "L3 Management",
+                "Switch has management IP but no default gateway configured",
+                "Configure default route with: ip default-gateway <GATEWAY_IP>",
             )
 
         if arp.get("multi_ip_macs"):
             top_m = arp["multi_ip_macs"][0]
             collector.add(
                 "INFO",
-                "Tabla ARP",
-                f"{len(arp['multi_ip_macs'])} MAC(s) con multiples IPs en ARP (ej. {top_m['mac']}: {', '.join(top_m['ips'][:3])})",
-                "Confirmar si corresponde a router/gateway virtual o a un conflicto IP",
+                "ARP Table",
+                f"{len(arp['multi_ip_macs'])} MAC(s) with multiple IPs in ARP (e.g. {top_m['mac']}: {', '.join(top_m['ips'][:3])})",
+                "Confirm whether this is a virtual router/gateway or an IP conflict",
             )
 
         if arp.get("incomplete_count", 0) >= 5:
             collector.add(
                 "WARN",
-                "Tabla ARP",
-                f"{arp['incomplete_count']} entradas ARP incompletas detectadas",
-                "Verificar conectividad L2/L3 hacia los destinos que no resuelven ARP",
+                "ARP Table",
+                f"{arp['incomplete_count']} incomplete ARP entries detected",
+                "Verify L2/L3 reachability to destinations failing ARP resolution",
             )
 
     # -------------------------------------------------------------------------
-    # CONSTRUCCIÓN DE RESUMEN Y PÁGINAS OLED 128x64 POR CATEGORÍA
+    # SUMMARY AND 128x64 OLED PAGES BUILDER BY CATEGORY
     # -------------------------------------------------------------------------
 
     def _build_oled_views(
@@ -1396,11 +1396,11 @@ class CiscoIOSProfile(ISwitchProfile):
     ) -> Tuple[List[str], List[Dict[str, Any]]]:
         port_short = port_dev.replace("/dev/", "")
         base_page: Dict[str, Any] = {
-            "title": "CONSOLA SERIAL",
+            "title": "SERIAL CONSOLE",
             "hero": {"tag": "SW", "value": hostname[:14]},
             "rows": [
-                {"label": "Modelo", "value": ver["model"][:14]},
-                {"label": "Puerto", "value": f"{port_short} {baudrate}"},
+                {"label": "Model", "value": ver["model"][:14]},
+                {"label": "Port", "value": f"{port_short} {baudrate}"},
             ],
         }
 
@@ -1412,18 +1412,18 @@ class CiscoIOSProfile(ISwitchProfile):
             details = [
                 f"Host: {hostname[:15]}",
                 f"VLANs: {vlans.get('count', 0)} | Trk: {trunks.get('count', 0)}",
-                f"Susp: {susp} | Falt: {missing}",
+                f"Susp: {susp} | Miss: {missing}",
             ]
             if not is_priv:
-                details.append("Modo lectura (>): sin enable")
+                details.append("Read-only (>): no enable")
             pages = [
                 base_page,
                 {
-                    "title": "VLANS Y TRUNKS",
+                    "title": "VLANS & TRUNKS",
                     "rows": [
                         {"label": "VLANs", "value": str(vlans.get("count", 0))},
                         {"label": "Trunks", "value": str(trunks.get("count", 0))},
-                        {"label": "Alert", "value": str(len(audit["findings"]))},
+                        {"label": "Alerts", "value": str(len(audit["findings"]))},
                     ],
                 },
             ]
@@ -1440,11 +1440,11 @@ class CiscoIOSProfile(ISwitchProfile):
                 f"PortSec Viol: {viol_n}",
             ]
             if not is_priv:
-                details.append("Modo lectura (>): sin enable")
+                details.append("Read-only (>): no enable")
             pages = [
                 base_page,
                 {
-                    "title": "TABLA MAC / SEG",
+                    "title": "MAC TABLE / SEC",
                     "rows": [
                         {"label": "MACs", "value": str(mac.get("total_macs", 0))},
                         {"label": "Multi", "value": str(multi_n)},
@@ -1458,20 +1458,20 @@ class CiscoIOSProfile(ISwitchProfile):
             stp = audit["switching"]["stp"]
             inc_n = len(stp.get("inconsistent_ports", []))
             tcn_u = len(stp.get("tcn", {}).get("unstable_vlans", []))
-            mode_short = str(stp.get("mode") or "N/D")[:11]
+            mode_short = str(stp.get("mode") or "N/A")[:11]
             details = [
                 f"Host: {hostname[:15]}",
                 f"STP: {mode_short}",
                 f"Inc: {inc_n} | TCN: {tcn_u}",
             ]
             if not is_priv:
-                details.append("Modo lectura (>): sin enable")
+                details.append("Read-only (>): no enable")
             pages = [
                 base_page,
                 {
-                    "title": "BUCLES Y STP",
+                    "title": "LOOPS & STP",
                     "rows": [
-                        {"label": "Modo", "value": mode_short},
+                        {"label": "Mode", "value": mode_short},
                         {"label": "Incon", "value": str(inc_n)},
                         {"label": "TCN!", "value": str(tcn_u)},
                     ],
@@ -1490,11 +1490,11 @@ class CiscoIOSProfile(ISwitchProfile):
                 f"LAG: {len(lag)} | SFP!: {dom_warn}",
             ]
             if not is_priv:
-                details.append("Modo lectura (>): sin enable")
+                details.append("Read-only (>): no enable")
             pages = [
                 base_page,
                 {
-                    "title": "PUERTOS Y ENLACES",
+                    "title": "PORTS & LINKS",
                     "rows": [
                         {"label": "Up/Tot", "value": f"{counts.get('connected', 0)}/{counts.get('total', 0)}"},
                         {"label": "ErrDis", "value": str(len(err_dis))},
@@ -1509,25 +1509,25 @@ class CiscoIOSProfile(ISwitchProfile):
             poe_str = (
                 f"{poe['used_watts']:.1f}/{poe['budget_watts']:.0f}W"
                 if poe.get("supported") and poe.get("budget_watts")
-                else "Sin PoE"
+                else "No PoE"
             )
             fault_n = len(poe.get("faulty_ports", []))
             ov_n = len(poe.get("police", {}).get("overdrawn_ports", []))
             details = [
                 f"Host: {hostname[:15]}",
                 f"PoE: {poe_str}",
-                f"Fallas: {fault_n} | Over: {ov_n}",
+                f"Faults: {fault_n} | Over: {ov_n}",
             ]
             if not is_priv:
-                details.append("Modo lectura (>): sin enable")
+                details.append("Read-only (>): no enable")
             pages = [
                 base_page,
                 {
-                    "title": "POE Y ENERGIA",
+                    "title": "POE & POWER",
                     "rows": [
-                        {"label": "Uso", "value": poe_str[:13]},
-                        {"label": "Activos", "value": str(poe.get("active_ports", 0))},
-                        {"label": "Fallas", "value": str(fault_n + ov_n)},
+                        {"label": "Used", "value": poe_str[:13]},
+                        {"label": "Active", "value": str(poe.get("active_ports", 0))},
+                        {"label": "Faults", "value": str(fault_n + ov_n)},
                     ],
                 },
             ]
@@ -1536,7 +1536,7 @@ class CiscoIOSProfile(ISwitchProfile):
         if norm_cat == SwitchCategory.DHCP_L3.value:
             snoop = audit["switching"].get("l2_security", {}).get("dhcp_snooping", {})
             dai = audit["switching"].get("l2_security", {}).get("dai", {})
-            gw = audit.get("l3", {}).get("default_gateway") or "Sin GW"
+            gw = audit.get("l3", {}).get("default_gateway") or "No GW"
             trust_n = len(snoop.get("trusted_ports", []))
             drops = int(snoop.get("stats", {}).get("dropped", 0)) + int(dai.get("total_dropped", 0))
             details = [
@@ -1545,11 +1545,11 @@ class CiscoIOSProfile(ISwitchProfile):
                 f"Trust: {trust_n} | Drop: {drops}",
             ]
             if not is_priv:
-                details.append("Modo lectura (>): sin enable")
+                details.append("Read-only (>): no enable")
             pages = [
                 base_page,
                 {
-                    "title": "DHCP, ARP Y L3",
+                    "title": "DHCP, ARP & L3",
                     "rows": [
                         {"label": "GW", "value": gw[:13]},
                         {"label": "Snoop", "value": "ON" if snoop.get("enabled") else "OFF"},
@@ -1559,7 +1559,7 @@ class CiscoIOSProfile(ISwitchProfile):
             ]
             return details, pages
 
-        # GENERAL (mantiene exactamente el formato OLED existente)
+        # GENERAL (preserves exact OLED layout)
         counts = audit["interfaces"].get("counts", {})
         err_dis = audit["interfaces"].get("err_disabled", [])
         poe = audit["poe"]
@@ -1571,15 +1571,15 @@ class CiscoIOSProfile(ISwitchProfile):
         details = [
             f"Host: {hostname[:15]}",
             f"Mod:  {ver['model'][:15]}",
-            f"Puertos: {counts.get('connected', 0)}/{counts.get('total', 0)} UP",
+            f"Ports: {counts.get('connected', 0)}/{counts.get('total', 0)} UP",
             f"ErrDis: {len(err_dis)} | PoE: {poe_str}",
         ]
         if not is_priv:
-            details.append("Modo lectura (>): sin enable")
+            details.append("Read-only (>): no enable")
         pages = [
             base_page,
             {
-                "title": "SALUD SWITCH",
+                "title": "SWITCH HEALTH",
                 "rows": [
                     {"label": "Up/Tot", "value": f"{counts.get('connected', 0)}/{counts.get('total', 0)}"},
                     {"label": "ErrDis", "value": str(len(err_dis))},
@@ -1654,8 +1654,8 @@ class CiscoIOSProfile(ISwitchProfile):
 
         summary_map = {
             "OK": f"{hostname}: Switch nominal",
-            "WARN": f"{hostname}: {len(collector)} alerta(s)",
-            "CRIT": f"{hostname}: Fallas criticas",
+            "WARN": f"{hostname}: {len(collector)} alert(s)",
+            "CRIT": f"{hostname}: Critical faults",
         }
 
         return SwitchAuditOutcome(
@@ -1664,7 +1664,7 @@ class CiscoIOSProfile(ISwitchProfile):
             category=norm_cat,
             hostname=hostname,
             overall_status=status,
-            summary=summary_map.get(status, f"{hostname}: Diagnostico listo"),
+            summary=summary_map.get(status, f"{hostname}: Diagnostic ready"),
             details=details,
             detail_pages=detail_pages,
             switch_audit=audit,

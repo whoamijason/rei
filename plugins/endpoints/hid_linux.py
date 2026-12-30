@@ -35,7 +35,7 @@ class LinuxPayloadGenerator:
 
     @classmethod
     def normalize_category(cls, category: str) -> str:
-        """Normaliza los nombres de categoría de diagnóstico al token canónico."""
+        """Normalize diagnostic category names to the canonical token."""
         return normalize_endpoint_category(category).value
 
     @classmethod
@@ -102,10 +102,10 @@ class LinuxPayloadGenerator:
             )
         elif cat == "MALWARE":
             telemetry_sh = (
-                "av_name=$(command -v clamdscan >/dev/null && echo 'ClamAV' || (command -v rkhunter >/dev/null && echo 'rkhunter' || echo 'Ninguno'));"
-                "av_act=$( [ \"$av_name\" != \"Ninguno\" ] && echo true || echo false );"
+                "av_name=$(command -v clamdscan >/dev/null && echo 'ClamAV' || (command -v rkhunter >/dev/null && echo 'rkhunter' || echo 'None'));"
+                "av_act=$( [ \"$av_name\" != \"None\" ] && echo true || echo false );"
                 "fw_on=$( (command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q 'active') || iptables -L -n 2>/dev/null | grep -q 'Chain' && echo true || echo false );"
-                "sec_mod=\"Ninguno\";"
+                "sec_mod=\"None\";"
                 "if [ -d /sys/kernel/security/apparmor ]; then sec_mod=\"AppArmor\"; elif command -v getenforce >/dev/null 2>&1; then sec_mod=\"SELinux-$(getenforce 2>/dev/null)\"; fi;"
                 "defenses=\"{\\\"antivirus_name\\\":\\\"$av_name\\\",\\\"antivirus_active\\\":$av_act,\\\"firewall_enabled\\\":$fw_on,\\\"security_module\\\":\\\"$sec_mod\\\"}\";"
                 "susp_p=\"\"; susp_p_cnt=0;"
@@ -117,8 +117,8 @@ class LinuxPayloadGenerator:
                 "pname=$(cat /proc/$pid/comm 2>/dev/null | tr -d '\"\\\\\\r\\n' || echo 'proc');"
                 "rsn=\"\";"
                 "case \"$tgt\" in "
-                "/tmp/*|/dev/shm/*|/var/tmp/*) rsn=\"Ejecucion desde directorio temporal\";;"
-                "*\\(deleted\\)*) rsn=\"Binario eliminado en memoria (deleted)\";;"
+                "/tmp/*|/dev/shm/*|/var/tmp/*) rsn=\"Execution from temp directory\";;"
+                "*\\(deleted\\)*) rsn=\"Deleted binary in memory (deleted)\";;"
                 "esac;"
                 "if [ -n \"$rsn\" ]; then "
                 "susp_p=\"${susp_p}{\\\"pid\\\":$pid,\\\"name\\\":\\\"$pname\\\",\\\"path\\\":\\\"$tgt\\\",\\\"reason\\\":\\\"$rsn\\\"},\";"
@@ -163,7 +163,7 @@ class LinuxPayloadGenerator:
                 "[ -z \"$a\" ] && continue;"
                 "aname=$(basename \"$a\" | tr -d '\"\\\\\\r\\n');"
                 "asize=$(ls -sk \"$a\" 2>/dev/null | awk '{print $1}');"
-                "adate=$(date -r \"$a\" '+%Y-%m-%d' 2>/dev/null || echo 'reciente');"
+                "adate=$(date -r \"$a\" '+%Y-%m-%d' 2>/dev/null || echo 'recent');"
                 "temp_art=\"${temp_art}{\\\"name\\\":\\\"$aname\\\",\\\"path\\\":\\\"$a\\\",\\\"size_kb\\\":${asize:-0},\\\"date\\\":\\\"$adate\\\"},\";"
                 "temp_art_cnt=$((temp_art_cnt + 1));"
                 "done;"
@@ -174,14 +174,14 @@ class LinuxPayloadGenerator:
                 "if [ \"$hosts_bad\" = \"true\" ]; then t_score=$((t_score + 25)); fi;"
                 "if [ $temp_art_cnt -gt 0 ]; then t_score=$((t_score + 15)); fi;"
                 "if [ \"$c2_found\" = \"true\" ]; then t_score=$((t_score + 35)); fi;"
-                "t_lvl=\"BAJO\";"
-                "if [ $t_score -ge 50 ]; then t_lvl=\"CRITICO\"; elif [ $t_score -ge 20 ]; then t_lvl=\"MEDIO\"; fi;"
+                "t_lvl=\"LOW\";"
+                "if [ $t_score -ge 50 ]; then t_lvl=\"CRITICAL\"; elif [ $t_score -ge 20 ]; then t_lvl=\"MEDIUM\"; fi;"
                 "malware_audit=\"{\\\"defenses\\\":$defenses,\\\"suspicious_processes\\\":[${susp_p}],\\\"persistence\\\":[${persist}],\\\"network_c2\\\":{\\\"established_connections\\\":[${susp_conns}],\\\"listening_ports\\\":[${listen_p}],\\\"hosts_file_hijack\\\":$hosts_bad},\\\"recent_artifacts\\\":[${temp_art}],\\\"threat_score\\\":$t_score,\\\"threat_level\\\":\\\"$t_lvl\\\"}\";"
                 "top_p=$(ps -eo comm,%cpu --sort=-%cpu 2>/dev/null | head -n 6 | tail -n +2 | tr -d '\"\\\\\\r\\n' | tr '\\n' ',' | sed 's/,$//');"
                 "t=\"{\\\"antivirus_enabled\\\":\\\"$av_name\\\",\\\"antivirus_active\\\":$av_act,\\\"threat_level\\\":\\\"$t_lvl\\\",\\\"top_cpu_procs\\\":\\\"$top_p\\\",\\\"malware_audit\\\":$malware_audit}\";"
             )
         else:
-            # Categorías especializadas (RENDIMIENTO, ESTABILIDAD, ALMACENAMIENTO, PERIFERICOS, DOMINIO) y GENERAL
+            # Specialized categories (RENDIMIENTO, ESTABILIDAD, ALMACENAMIENTO, PERIFERICOS, DOMINIO) and GENERAL
             telemetry_sh = build_linux_probe_sh(cat_enum)
 
         hw_sh = (
@@ -227,14 +227,14 @@ class LinuxPayloadGenerator:
 
 class LinuxHIDPlugin(BaseEndpointHIDPlugin):
     """
-    Plugin desacoplado que inyecta comandos de diagnóstico Linux vía USB HID
-    y espera el reporte de telemetría estructurado sobre HTTP.
+    Decoupled plugin that injects Linux diagnostic commands over USB HID
+    and waits for the structured telemetry report over HTTP.
     """
 
     _os_key = "LINUX"
     _os_label = "Linux"
     _name_prefix = "LINUX"
-    _network_hint = "Verifique cable y red RNDIS/ECM"
+    _network_hint = "Check cable and RNDIS/ECM net"
 
     @property
     def id(self) -> str:
@@ -307,7 +307,7 @@ class LinuxHIDPlugin(BaseEndpointHIDPlugin):
             p_drives = storage_info.get("physical_drives", [])
             vols = storage_info.get("volumes", [])
             for v in vols:
-                drv = v.get("mount") or v.get("drive") or "Raiz"
+                drv = v.get("mount") or v.get("drive") or "Root"
                 use_p_str = str(v.get("use_pct", "0%")).replace("%", "")
                 try:
                     use_p = float(use_p_str)
@@ -317,12 +317,12 @@ class LinuxHIDPlugin(BaseEndpointHIDPlugin):
                 d_sev = Severity.CRITICAL if use_p > 95 else (Severity.WARNING if use_p > 90 else Severity.OK)
                 if d_sev != Severity.OK and overall_severity != Severity.CRITICAL:
                     overall_severity = d_sev
-                metrics.append(DiagnosticMetric(name=f"Disco {drv}", value=f"{f_str} lib ({use_p}%)", status=d_sev))
+                metrics.append(DiagnosticMetric(name=f"Disk {drv}", value=f"{f_str} free ({use_p}%)", status=d_sev))
 
             bat_info = hw_audit.get("battery")
             if bat_info and isinstance(bat_info, dict) and bat_info.get("present"):
                 ch_pct = bat_info.get("charge_pct", 0)
-                metrics.append(DiagnosticMetric(name="Batería", value=f"{ch_pct}%", status=Severity.OK))
+                metrics.append(DiagnosticMetric(name="Battery", value=f"{ch_pct}%", status=Severity.OK))
 
             details = [
                 f"Host: {getattr(report, 'hostname', 'Linux')[:14]}",
@@ -333,41 +333,41 @@ class LinuxHIDPlugin(BaseEndpointHIDPlugin):
         # Dedicated Malware category processing
         elif category == EndpointCategory.MALWARE and malware_audit:
             def_info = malware_audit.get("defenses", {})
-            av_name = def_info.get("antivirus_name") or t_data.get("antivirus_enabled") or "Ninguno"
-            av_act = def_info.get("antivirus_active") if "antivirus_active" in def_info else (av_name != "Ninguno")
+            av_name = def_info.get("antivirus_name") or t_data.get("antivirus_enabled") or "None"
+            av_act = def_info.get("antivirus_active") if "antivirus_active" in def_info else (av_name not in ("None", "Ninguno"))
             av_sev = Severity.OK if av_act else Severity.CRITICAL
             if av_sev == Severity.CRITICAL:
                 overall_severity = Severity.CRITICAL
             metrics.append(DiagnosticMetric(name="Antivirus", value=f"{str(av_name)[:12]} ({'OK' if av_act else 'OFF'})", status=av_sev))
 
-            th_lvl = malware_audit.get("threat_level", "BAJO")
+            th_lvl = str(malware_audit.get("threat_level", "LOW")).upper()
             th_score = malware_audit.get("threat_score", 0)
-            th_sev = Severity.CRITICAL if th_lvl == "CRITICO" else (Severity.WARNING if th_lvl == "MEDIO" else Severity.OK)
+            th_sev = Severity.CRITICAL if th_lvl in ("CRITICAL", "CRITICO") else (Severity.WARNING if th_lvl in ("MEDIUM", "MEDIO") else Severity.OK)
             if th_sev != Severity.OK and overall_severity != Severity.CRITICAL:
                 overall_severity = th_sev
-            metrics.append(DiagnosticMetric(name="Nivel Amenaza", value=f"{th_lvl} ({th_score}pts)", status=th_sev))
+            metrics.append(DiagnosticMetric(name="Threat Level", value=f"{th_lvl} ({th_score}pts)", status=th_sev))
 
             susp_p = malware_audit.get("suspicious_processes", [])
             p_sev = Severity.CRITICAL if len(susp_p) > 0 else Severity.OK
             if p_sev != Severity.OK and overall_severity != Severity.CRITICAL:
                 overall_severity = p_sev
-            metrics.append(DiagnosticMetric(name="Proc Sospechosos", value=str(len(susp_p)), status=p_sev))
+            metrics.append(DiagnosticMetric(name="Susp. Processes", value=str(len(susp_p)), status=p_sev))
 
             persist = malware_audit.get("persistence", [])
-            metrics.append(DiagnosticMetric(name="Persistencias", value=str(len(persist)), status=Severity.INFO if len(persist) < 5 else Severity.WARNING))
+            metrics.append(DiagnosticMetric(name="Persistence", value=str(len(persist)), status=Severity.INFO if len(persist) < 5 else Severity.WARNING))
 
             net_c2 = malware_audit.get("network_c2", {})
             susp_conns = [c for c in net_c2.get("established_connections", []) if isinstance(c, dict) and c.get("suspicious")]
             c2_sev = Severity.CRITICAL if len(susp_conns) > 0 else Severity.OK
             if c2_sev != Severity.OK:
                 overall_severity = Severity.CRITICAL
-            metrics.append(DiagnosticMetric(name="Conexiones C2", value=str(len(susp_conns)), status=c2_sev))
+            metrics.append(DiagnosticMetric(name="C2 Connections", value=str(len(susp_conns)), status=c2_sev))
 
             details = [
                 f"Host: {getattr(report, 'hostname', 'Linux')[:14]}",
-                f"AV: {'OK' if av_act else 'DESACTIVADO'}"[:14],
+                f"AV: {'OK' if av_act else 'DISABLED'}"[:14],
                 f"P:{len(susp_p)} Pers:{len(persist)} C2:{len(susp_conns)}"[:14],
-                f"Riesgo: {th_lvl}"[:14],
+                f"Risk: {th_lvl}"[:14],
             ]
         else:
             # General / Network / Malware metrics
@@ -375,7 +375,7 @@ class LinuxHIDPlugin(BaseEndpointHIDPlugin):
             if cpu is not None:
                 c_val = f"{cpu}%"
                 c_sev = Severity.CRITICAL if float(cpu) > 90 else (Severity.WARNING if float(cpu) > 75 else Severity.OK)
-                metrics.append(DiagnosticMetric(name="Uso CPU", value=c_val, status=c_sev))
+                metrics.append(DiagnosticMetric(name="CPU Usage", value=c_val, status=c_sev))
                 if len(details) < 4:
                     details.append(f"CPU:  {c_val}")
 
@@ -383,7 +383,7 @@ class LinuxHIDPlugin(BaseEndpointHIDPlugin):
             if ram is not None:
                 r_val = f"{ram}%"
                 r_sev = Severity.CRITICAL if float(ram) > 90 else Severity.OK
-                metrics.append(DiagnosticMetric(name="Uso RAM", value=r_val, status=r_sev))
+                metrics.append(DiagnosticMetric(name="RAM Usage", value=r_val, status=r_sev))
 
             # Network OSI Metrics
             l3 = osi_data.get("l3_network", {}) if isinstance(osi_data, dict) else {}
@@ -392,7 +392,7 @@ class LinuxHIDPlugin(BaseEndpointHIDPlugin):
 
             ip_val = l3.get("ip") or t_data.get("ip")
             if ip_val:
-                metrics.append(DiagnosticMetric(name="IP Host", value=str(ip_val)[:15], status=Severity.INFO))
+                metrics.append(DiagnosticMetric(name="Host IP", value=str(ip_val)[:15], status=Severity.INFO))
                 if len(details) < 4:
                     details.append(f"IP:   {str(ip_val)[:14]}")
 
@@ -410,18 +410,18 @@ class LinuxHIDPlugin(BaseEndpointHIDPlugin):
             if dns_ok is not None:
                 dns_status = Severity.OK if dns_ok else Severity.CRITICAL
                 overall_severity = promote_severity(overall_severity, dns_status)
-                metrics.append(DiagnosticMetric(name="DNS Status", value="Resuelto" if dns_ok else "Fallo", status=dns_status))
+                metrics.append(DiagnosticMetric(name="DNS Status", value="Resolved" if dns_ok else "Failed", status=dns_status))
 
             root_use = t_data.get("root_disk_use_pct")
             if root_use is not None:
                 r_pct = safe_float(root_use)
                 d_sev = Severity.CRITICAL if r_pct >= 95 else (Severity.WARNING if r_pct >= 85 else Severity.OK)
                 overall_severity = promote_severity(overall_severity, d_sev)
-                metrics.append(DiagnosticMetric(name="Disco /", value=f"{r_pct:.0f}% usado", status=d_sev))
+                metrics.append(DiagnosticMetric(name="Disk /", value=f"{r_pct:.0f}% used", status=d_sev))
 
             fail_cnt = t_data.get("failed_services_count")
             if fail_cnt is not None and int(safe_float(fail_cnt)) > 0:
                 overall_severity = promote_severity(overall_severity, Severity.WARNING)
-                metrics.append(DiagnosticMetric(name="Serv. Fallidos", value=str(int(safe_float(fail_cnt))), status=Severity.WARNING))
+                metrics.append(DiagnosticMetric(name="Failed Svcs", value=str(int(safe_float(fail_cnt))), status=Severity.WARNING))
 
         return metrics, details[:4], overall_severity

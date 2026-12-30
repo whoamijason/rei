@@ -1,10 +1,10 @@
 """
-Pruebas de integración del flujo completo de SWITCHES -> CONSOLA SERIAL:
-- Jerarquía de menús (SWITCHES -> CONSOLA SERIAL -> AUTO/MANUAL -> TIPO PROBLEMA -> PROBLEMAS GENERALES)
-- Plugin CiscoSerialPlugin (Fases 1, 2 y 3 con simulación y Netmiko simulado)
-- Vista ConsoleCredentialView (teclado USB, enable opcional vacío, render 128x64)
-- Análisis IA / heurística local para switches (GeminiDiagnosticAnalyzer)
-- Almacenamiento y renderizado HTML móvil del informe (REIWebServer + report_renderer)
+Integration tests for the complete SWITCHES -> SERIAL CONSOLE flow:
+- Menu hierarchy (SWITCHES -> SERIAL CONSOLE -> AUTO/MANUAL -> ISSUE TYPE -> GENERAL ISSUES)
+- CiscoSerialPlugin (Phases 1, 2, and 3 with dry-run simulation and fake Netmiko)
+- ConsoleCredentialView (USB keyboard, optional empty enable, 128x64 render)
+- AI / local heuristic analysis for switches (GeminiDiagnosticAnalyzer)
+- Mobile HTML report storage and rendering (REIWebServer + report_renderer)
 """
 
 import os
@@ -24,7 +24,7 @@ from ui.input_handler import InputEvent
 
 
 class _FakeSwitchConn:
-    """Conexión Netmiko falsa para validar Fase 3 con o sin enable."""
+    """Fake Netmiko connection for validating Phase 3 with or without enable."""
 
     def __init__(self, outputs, enable_fails: bool = False, in_enable: bool = True):
         self._outputs = outputs
@@ -50,18 +50,18 @@ class _FakeSwitchConn:
 
 
 class TestConsoleCredentialView(unittest.TestCase):
-    """Valida interacción de teclado USB y renderizado 128x64 de ConsoleCredentialView."""
+    """Validates USB keyboard interaction and 128x64 rendering of ConsoleCredentialView."""
 
     def test_typing_mask_toggle_and_submit(self) -> None:
         submitted = []
         view = ConsoleCredentialView(
-            title="CONSOLA: CLAVE",
-            field_label="Clave",
+            title="CONSOLE: PASS",
+            field_label="Pass",
             masked=True,
             allow_empty=False,
             on_submit=lambda val: submitted.append(val),
         )
-        # Rechazar envío vacío si allow_empty=False
+        # Reject empty submit when allow_empty=False
         view.handle_input(InputEvent.ENTER)
         self.assertEqual(submitted, [])
         self.assertTrue(bool(view.error_message))
@@ -86,7 +86,7 @@ class TestConsoleCredentialView(unittest.TestCase):
     def test_optional_enable_allows_empty_enter_and_cancel_pops(self) -> None:
         submitted = []
         view = ConsoleCredentialView(
-            title="CLAVE ENABLE",
+            title="ENABLE PASS",
             field_label="Enable",
             masked=True,
             allow_empty=True,
@@ -95,13 +95,13 @@ class TestConsoleCredentialView(unittest.TestCase):
         view.handle_input(InputEvent.ENTER)
         self.assertEqual(submitted, [""])
 
-        view2 = ConsoleCredentialView(title="USUARIO", masked=False)
+        view2 = ConsoleCredentialView(title="USER", masked=False)
         act = view2.handle_input(InputEvent.KEY3)
         self.assertEqual(act.action_type, ViewActionType.POP_VIEW)
 
 
 class TestSwitchSerialEndToEnd(unittest.TestCase):
-    """Valida CiscoSerialPlugin + WebServer + Gemini heurístico + HTML móvil."""
+    """Validates CiscoSerialPlugin + WebServer + local Gemini heuristic + mobile HTML."""
 
     def setUp(self) -> None:
         self.prev_dry = os.environ.get("REI_DRY_RUN")
@@ -131,7 +131,7 @@ class TestSwitchSerialEndToEnd(unittest.TestCase):
         )
 
         self.assertEqual(res.status, DiagnosticStatus.SUCCESS)
-        self.assertEqual(res.plugin_name, "CONSOLA SERIAL")
+        self.assertEqual(res.plugin_name, "SERIAL CONSOLE")
         self.assertEqual(res.metadata["device_kind"], "SWITCH")
         self.assertEqual(res.metadata["vendor_id"], "cisco_ios")
         self.assertEqual(res.metadata["category"], "GENERAL")
@@ -143,7 +143,7 @@ class TestSwitchSerialEndToEnd(unittest.TestCase):
         self.assertEqual(stored.hostname, "SW-2960S-POE")
         self.assertIn("poe", stored.switch_audit)
 
-        # Análisis heurístico local de Gemini para switches (sin API key)
+        # Local Gemini heuristic analysis for switches (no API key)
         analyzer = GeminiDiagnosticAnalyzer(api_key=None)
         ai_res = analyzer.analyze_diagnostic(
             {
@@ -161,7 +161,7 @@ class TestSwitchSerialEndToEnd(unittest.TestCase):
         html = render_report_html(web_server.get_report(report_id))
         self.assertIn("SW-2960S-POE", html)
         self.assertIn("WS-C2960S-48FPD-L", html)
-        self.assertIn("Energía PoE", html)
+        self.assertIn("PoE Power", html)
         self.assertIn("bpduguard", html)
         self.assertIn("CORE-3850", html)
 
@@ -174,7 +174,7 @@ class TestSwitchSerialEndToEnd(unittest.TestCase):
         self.assertTrue(r1.metadata.get("auth_required"))
         self.assertEqual(r1.metadata.get("auth_stage"), "username")
 
-        # Reanudar con credenciales
+        # Resume with credentials
         r2 = plugin.run(
             category="GENERAL",
             credentials={"username": "admin", "password": "secret"},
@@ -182,7 +182,7 @@ class TestSwitchSerialEndToEnd(unittest.TestCase):
         )
         self.assertEqual(r2.status, DiagnosticStatus.SUCCESS)
 
-        # Escenario enable opcional: cuando enable falla, solicita enable; con skip_enable=True completa en '>'
+        # Optional enable scenario: when enable fails, prompt for enable; with skip_enable=True finish in '>'
         mock_out = get_mock_cisco_2960s_outputs()
         cmd_map = {
             "show version": mock_out["version"],
@@ -204,14 +204,14 @@ class TestSwitchSerialEndToEnd(unittest.TestCase):
             "port_kind": "USB_RJ45",
             "baudrate": 9600,
             "prompt_state": ConsolePromptState.USER_EXEC.value,
-            "banner_text": "Banner privado sin marca",
+            "banner_text": "Private unbranded banner",
             "prompt_line": "SW-2960S-POE>",
             "detected_vendor": None,
             "hostname_hint": "SW-2960S-POE",
             "signals": {"dsr": True, "cts": True},
         }
 
-        # 1) enable() falla -> pide clave enable opcional
+        # 1) enable() fails -> prompts for optional enable password
         conn_en_fail = _FakeSwitchConn(cmd_map, enable_fails=True, in_enable=False)
         p_real = CiscoSerialPlugin(connection_factory=lambda **kw: conn_en_fail)
         r_en = p_real.run(category="GENERAL", probe_hint=probe_hint)
@@ -219,7 +219,7 @@ class TestSwitchSerialEndToEnd(unittest.TestCase):
         self.assertEqual(r_en.metadata.get("auth_stage"), "enable")
         self.assertTrue(conn_en_fail.disconnected)
 
-        # 2) skip_enable=True -> identifica marca por sonda show version y recolecta en modo '>'
+        # 2) skip_enable=True -> identifies vendor via show version probe and collects in '>' mode
         conn_ro = _FakeSwitchConn(cmd_map, enable_fails=True, in_enable=False)
         p_real2 = CiscoSerialPlugin(connection_factory=lambda **kw: conn_ro)
         r_ro = p_real2.run(category="GENERAL", probe_hint=probe_hint, skip_enable=True)
@@ -242,28 +242,28 @@ class TestSwitchSerialEndToEnd(unittest.TestCase):
             "port_kind": "USB_DIRECT",
             "baudrate": 9600,
             "prompt_state": ConsolePromptState.UNKNOWN_PROMPT.value,
-            "banner_text": "Banner privado",
-            "prompt_line": "Banner privado",
+            "banner_text": "Private banner",
+            "prompt_line": "Private banner",
             "detected_vendor": "cisco_ios",
             "hostname_hint": "",
             "signals": {"dsr": False, "cts": True},
         }
         plugin = CiscoSerialPlugin(connection_factory=fail_factory)
 
-        # Sin credenciales previas -> debe pedirlas por teclado USB (auth_required=True)
+        # Without prior credentials -> must prompt via USB keyboard (auth_required=True)
         r_ask = plugin.run(category="GENERAL", probe_hint=probe_hint)
         self.assertEqual(r_ask.status, DiagnosticStatus.WARNING)
         self.assertTrue(r_ask.metadata.get("auth_required"))
         self.assertEqual(r_ask.metadata.get("auth_stage"), "password")
 
-        # Con credenciales ya ingresadas y rechazadas -> AUTH FALLIDA
+        # With credentials already entered and rejected -> AUTH FAILED
         r_fail = plugin.run(
             category="GENERAL",
             probe_hint=probe_hint,
             credentials={"password": "wrong"},
         )
         self.assertEqual(r_fail.status, DiagnosticStatus.FAILED)
-        self.assertEqual(r_fail.summary, "AUTH FALLIDA")
+        self.assertEqual(r_fail.summary, "AUTH FAILED")
 
     def test_fast_enable_probe_handles_need_secret_bad_secret_and_ok(self) -> None:
         mock_out = get_mock_cisco_2960s_outputs()
@@ -338,7 +338,7 @@ class TestSwitchSerialEndToEnd(unittest.TestCase):
             "signals": {"dsr": False, "cts": True},
         }
 
-        # 1. Sin enable_secret -> detecta Password:, aborta con Ctrl+C y pide clave enable
+        # 1. Without enable_secret -> detects Password:, aborts with Ctrl+C and requests enable password
         c1 = _ChannelSwitchConn(expected_secret="enable123")
         r1 = CiscoSerialPlugin(connection_factory=lambda **kw: c1).run(
             category="GENERAL",
@@ -352,20 +352,20 @@ class TestSwitchSerialEndToEnd(unittest.TestCase):
         self.assertIn("\x03\r", c1.written)
         self.assertTrue(c1.disconnected)
 
-        # 2. Clave enable incorrecta -> aborta con Ctrl+C y reabre CLAVE ENABLE con aviso
+        # 2. Incorrect enable password -> aborts with Ctrl+C and reopens ENABLE PASS with warning
         c2 = _ChannelSwitchConn(expected_secret="enable123")
         r2 = CiscoSerialPlugin(connection_factory=lambda **kw: c2).run(
             category="GENERAL",
             probe_hint=probe_hint,
-            credentials={"username": "admin", "password": "userpass", "enable_secret": "mala"},
+            credentials={"username": "admin", "password": "userpass", "enable_secret": "wrong"},
         )
         self.assertEqual(r2.status, DiagnosticStatus.WARNING)
         self.assertTrue(r2.metadata.get("auth_required"))
         self.assertEqual(r2.metadata.get("auth_stage"), "enable")
-        self.assertEqual(r2.metadata.get("auth_error"), "Enable incorrecta")
+        self.assertEqual(r2.metadata.get("auth_error"), "Incorrect enable")
         self.assertIn("\x03\r", c2.written)
 
-        # 3. Clave enable correcta (distinta a la de usuario) -> entra a '#' y ejecuta show logging
+        # 3. Correct enable password (different from user pass) -> enters '#' and runs show logging
         c3 = _ChannelSwitchConn(expected_secret="enable123")
         r3 = CiscoSerialPlugin(connection_factory=lambda **kw: c3).run(
             category="GENERAL",
@@ -382,12 +382,12 @@ class TestSwitchSerialEndToEnd(unittest.TestCase):
         analyzer = GeminiDiagnosticAnalyzer(api_key=None)
 
         expectations = (
-            ("VLANS_TRUNKS", "CRIT", "Trunks y Segmentación VLAN", "Native VLAN mismatch"),
-            ("MAC_TABLE", "CRIT", "Tabla MAC y Port-Security", "MAC flapping"),
-            ("STP", "CRIT", "Spanning Tree y Bucles L2", "inconsistente"),
-            ("INTERFACES", "CRIT", "EtherChannel / LACP y Óptica SFP", "Optica SFP"),
-            ("POE", "CRIT", "Sobreconsumo PoE Police", "overdrawn"),
-            ("DHCP_L3", "CRIT", "DHCP Snooping, DAI y Gestión L3", "sin ningun puerto trusted"),
+            ("VLANS_TRUNKS", "CRIT", "Trunks &amp; VLAN Segmentation", "Native VLAN mismatch"),
+            ("MAC_TABLE", "CRIT", "MAC Table &amp; Port-Security", "MAC flapping"),
+            ("STP", "CRIT", "Spanning Tree &amp; L2 Loops", "inconsistent"),
+            ("INTERFACES", "CRIT", "EtherChannel / LACP &amp; SFP Optics", "SFP Optics"),
+            ("POE", "CRIT", "PoE Police Overdraw", "overdrawn"),
+            ("DHCP_L3", "CRIT", "DHCP Snooping, DAI &amp; L3 Management", "no trusted port"),
         )
         for cat_key, expected_sev, html_marker, ai_marker in expectations:
             with self.subTest(category=cat_key):
@@ -413,7 +413,7 @@ class TestSwitchSerialEndToEnd(unittest.TestCase):
                 self.assertEqual(ai_res["overall_status"], expected_sev)
                 self.assertTrue(
                     any(ai_marker.lower() in c.lower() for c in ai_res["root_causes"]),
-                    f"Esperaba '{ai_marker}' en {ai_res['root_causes']}",
+                    f"Expected '{ai_marker}' in {ai_res['root_causes']}",
                 )
                 web_server.attach_ai_analysis(report_id, ai_res, overall_status=ai_res["overall_status"])
 
@@ -426,18 +426,18 @@ class TestSwitchSerialEndToEnd(unittest.TestCase):
         plugin = CiscoSerialPlugin(web_server=web_server)
         analyzer = GeminiDiagnosticAnalyzer(api_key=None)
 
-        # TP-Link -> support_level=partial -> prompt incluye raw_excerpt y HTML muestra badge
+        # TP-Link -> support_level=partial -> prompt includes raw_excerpt and HTML shows badge
         res_tp = plugin.run(profile_id="tplink_jetstream", category="MAC_TABLE")
         self.assertEqual(res_tp.status, DiagnosticStatus.SUCCESS)
         self.assertEqual(res_tp.metadata["support_level"], "partial")
         stored_tp = web_server.get_report(res_tp.metadata["report_id"])
         prompt_tp = analyzer._build_switch_analysis_prompt({"hostname": stored_tp.hostname}, stored_tp.switch_audit)
         self.assertIn('"raw_excerpt":', prompt_tp)
-        self.assertIn("TABLA MAC Y PORT-SECURITY", prompt_tp)
+        self.assertIn("MAC TABLE & PORT-SECURITY", prompt_tp)
         html_tp = render_report_html(stored_tp)
-        self.assertIn("Soporte parcial", html_tp)
+        self.assertIn("Partial support", html_tp)
 
-        # Cisco GENERAL -> support_level=full -> no inyecta raw_excerpt en la telemetria JSON
+        # Cisco GENERAL -> support_level=full -> does not inject raw_excerpt into JSON telemetry
         res_ci = plugin.run(profile_id="cisco_ios", category="GENERAL")
         stored_ci = web_server.get_report(res_ci.metadata["report_id"])
         prompt_ci = analyzer._build_switch_analysis_prompt({"hostname": stored_ci.hostname}, stored_ci.switch_audit)
@@ -445,7 +445,7 @@ class TestSwitchSerialEndToEnd(unittest.TestCase):
 
 
 class TestSwitchesMenuHierarchy(unittest.TestCase):
-    """Valida el árbol definitivo SWITCHES -> CONSOLA SERIAL -> AUTO/MANUAL -> TIPO PROBLEMA."""
+    """Validates the SWITCHES -> SERIAL CONSOLE -> AUTO/MANUAL -> ISSUE TYPE menu tree."""
 
     def test_main_menu_structure_and_hid_guard(self) -> None:
         prev_dry = os.environ.get("REI_DRY_RUN")
@@ -462,28 +462,28 @@ class TestSwitchesMenuHierarchy(unittest.TestCase):
 
                 sw_card = next(c for c in root.cards if c.title == "SWITCHES")
                 sw_titles = [c.title for c in sw_card.submenu.cards]
-                self.assertEqual(sw_titles[0], "CONSOLA SERIAL")
+                self.assertEqual(sw_titles[0], "SERIAL CONSOLE")
 
                 serial_deck = sw_card.submenu.cards[0].submenu
                 serial_titles = [c.title for c in serial_deck.cards]
-                self.assertEqual(serial_titles, ["AUTO-DETECTAR", "PERFIL MANUAL"])
+                self.assertEqual(serial_titles, ["AUTO-DETECT", "MANUAL PROFILE"])
 
                 expected_cats = [
-                    "PROBLEMAS GENERALES",
-                    "VLANS Y TRUNKS",
-                    "TABLA MAC / SEG.",
-                    "BUCLES Y STP",
-                    "PUERTOS Y ENLACES",
-                    "POE Y ENERGIA",
-                    "DHCP, ARP Y L3",
+                    "GENERAL ISSUES",
+                    "VLANS & TRUNKS",
+                    "MAC TABLE / SEC.",
+                    "LOOPS & STP",
+                    "PORTS & LINKS",
+                    "POE & POWER",
+                    "DHCP, ARP & L3",
                 ]
 
-                # AUTO-DETECTAR -> TIPO PROBLEMA -> 7 categorías (Fase 1 + Fase 2)
+                # AUTO-DETECT -> ISSUE TYPE -> 7 categories (Phase 1 + Phase 2)
                 cat_deck = serial_deck.cards[0].submenu
-                self.assertEqual(cat_deck.title, "TIPO PROBLEMA")
+                self.assertEqual(cat_deck.title, "ISSUE TYPE")
                 self.assertEqual([c.title for c in cat_deck.cards], expected_cats)
 
-                # PERFIL MANUAL -> CISCO / TP-LINK / HPE (3 familias) / GENERICO -> TIPO PROBLEMA (Opción A)
+                # MANUAL PROFILE -> CISCO / TP-LINK / HPE (3 families) / GENERIC -> ISSUE TYPE
                 manual_deck = serial_deck.cards[1].submenu
                 manual_titles = [c.title for c in manual_deck.cards]
                 self.assertIn("CISCO IOS / XE", manual_titles)
@@ -491,15 +491,15 @@ class TestSwitchesMenuHierarchy(unittest.TestCase):
                 self.assertIn("HPE ARUBA-CX", manual_titles)
                 self.assertIn("HPE ARUBA-OS", manual_titles)
                 self.assertIn("HPE COMWARE", manual_titles)
-                self.assertIn("GENERICO", manual_titles)
+                self.assertIn("GENERIC", manual_titles)
                 for card in manual_deck.cards:
-                    self.assertEqual(card.submenu.title, "TIPO PROBLEMA")
+                    self.assertEqual(card.submenu.title, "ISSUE TYPE")
                     self.assertEqual([c.title for c in card.submenu.cards], expected_cats)
 
-                # Guardia USB HID bloqueando puerto host
+                # USB HID guard blocking host port
                 app._is_usb_gadget_blocking_host = lambda: True  # type: ignore
                 app._start_switch_serial_diagnostic()
-                self.assertEqual(app.screen_manager.current_view.title, "MODO HID ACTIVO")
+                self.assertEqual(app.screen_manager.current_view.title, "HID MODE ACTIVE")
             finally:
                 app.shutdown()
         finally:

@@ -1,9 +1,9 @@
 """
-REI - Sondas de Telemetría Linux (POSIX sh) para Endpoints PC (plugins/endpoints/linux_probes.py)
+REI - Linux Telemetry Probes (POSIX sh) for PC Endpoints (plugins/endpoints/linux_probes.py)
 
-Genera fragmentos POSIX sh de solo lectura para las categorías especializadas
-(RENDIMIENTO, ESTABILIDAD, ALMACENAMIENTO, PERIFERICOS, DOMINIO y GENERAL) y
-provee reportes simulados realistas para ejecución en modo REI_DRY_RUN=1.
+Generates read-only POSIX sh snippets for specialized categories (RENDIMIENTO,
+ESTABILIDAD, ALMACENAMIENTO, PERIFERICOS, DOMINIO, and GENERAL) and provides
+realistic simulated reports for REI_DRY_RUN=1 mode.
 """
 
 from __future__ import annotations
@@ -12,8 +12,8 @@ from typing import Any, Dict
 
 from plugins.endpoints.base import EndpointCategory
 
-# Funciones auxiliares POSIX sh inyectadas al inicio del script Linux para
-# garantizar JSON 100% válido (escape seguro de cadenas, números y timeouts).
+# POSIX sh helper functions injected at the start of the Linux script to
+# guarantee 100% valid JSON (safe string escaping, numeric coercion, timeouts).
 LINUX_SH_HELPERS: str = (
     "LC_ALL=C; export LC_ALL;"
     "je(){ printf '%s' \"$1\" | tr '\\r\\n\\t' '   ' | sed 's/\\\\/\\\\\\\\/g; s/\"/\\\\\"/g'; };"
@@ -24,7 +24,7 @@ LINUX_SH_HELPERS: str = (
 
 
 def build_linux_probe_sh(category: EndpointCategory) -> str:
-    """Devuelve el bloque POSIX sh que rellena `telemetry_sh` y el bloque `*_audit` correspondiente."""
+    """Return the POSIX sh block that populates `telemetry_sh` and its `*_audit` payload."""
     if category == EndpointCategory.RENDIMIENTO:
         return (
             "uptime_h=$(awk '{printf(\"%.1f\", $1/3600)}' /proc/uptime 2>/dev/null || echo 0);"
@@ -69,7 +69,7 @@ def build_linux_probe_sh(category: EndpointCategory) -> str:
             "oom_cnt=0; lim_chk=\"\";"
             "if command -v journalctl >/dev/null 2>&1; then oom_cnt=$(rt 2 journalctl -b -k --no-pager 2>/dev/null | grep -icE 'out of memory|oom-killer' || echo 0); "
             "elif dmesg >/dev/null 2>&1; then oom_cnt=$(dmesg 2>/dev/null | grep -icE 'out of memory|oom-killer' || echo 0); "
-            "else lim_chk='\"OOM logs (sin permisos)\"'; fi;"
+            "else lim_chk='\"OOM logs (no permissions)\"'; fi;"
             "boot_t=$(rt 3 systemd-analyze 2>/dev/null | head -n 1 | awk -F'=' '{print $NF}' | sed 's/^ *//' || echo 'N/A');"
             "slow_u=\"\";"
             "if command -v systemd-analyze >/dev/null 2>&1; then "
@@ -94,7 +94,7 @@ def build_linux_probe_sh(category: EndpointCategory) -> str:
             "printf '{\"app\":\"%s\",\"date\":\"%s\",\"detail\":\"%s\"},' \"$(je \"${ap:-app}\")\" \"$(je \"$dt\")\" \"$(je \"$(echo \"$ln\" | cut -c 1-120)\")\"; done | sed 's/,$//');"
             "elif dmesg >/dev/null 2>&1; then "
             "k_errs=$(dmesg -l err,crit,alert,emerg 2>/dev/null | tail -n 8 | while IFS= read -r ln; do [ -z \"$ln\" ] && continue; printf '\"%s\",' \"$(je \"$(echo \"$ln\" | cut -c 1-140)\")\"; done | sed 's/,$//');"
-            "else lim_chk='\"Registros kernel (requiere permisos/grupo systemd-journal)\"'; fi;"
+            "else lim_chk='\"Kernel logs (requires permissions/systemd-journal group)\"'; fi;"
             "cdumps=\"\";"
             "if command -v coredumpctl >/dev/null 2>&1; then "
             "cdumps=$(rt 3 coredumpctl list --no-legend --no-pager 2>/dev/null | tail -n 5 | while IFS= read -r ln; do [ -z \"$ln\" ] && continue; "
@@ -185,7 +185,7 @@ def build_linux_probe_sh(category: EndpointCategory) -> str:
             "prof=\"${HOME:-/home/$usr}\";"
             "grps=$(id -Gn 2>/dev/null | tr ' ' '\\n' | head -n 10 | while IFS= read -r g; do [ -z \"$g\" ] && continue; printf '\"%s\",' \"$(je \"$g\")\"; done | sed 's/,$//');"
             "is_adm=$( ( [ \"$(id -u 2>/dev/null || echo 1000)\" -eq 0 ] || id -Gn 2>/dev/null | grep -qwE 'sudo|wheel|admin' ) && echo true || echo false );"
-            "dom_name=\"\"; dom_j=false; dir_svc=\"ninguno\"; dir_ok=true;"
+            "dom_name=\"\"; dom_j=false; dir_svc=\"none\"; dir_ok=true;"
             "if command -v realm >/dev/null 2>&1; then dom_name=$(rt 2 realm list --name-only 2>/dev/null | head -n 1); fi;"
             "if [ -n \"$dom_name\" ]; then dom_j=true; "
             "if systemctl list-unit-files sssd.service >/dev/null 2>&1; then dir_svc=\"sssd\"; dir_ok=$(systemctl is-active sssd >/dev/null 2>&1 && echo true || echo false); "
@@ -220,7 +220,7 @@ def build_linux_probe_sh(category: EndpointCategory) -> str:
             "t=\"{\\\"domain_joined\\\":$dom_j,\\\"ntp_synchronized\\\":$ntp_sync,\\\"hardware\\\":$hw,\\\"domain_audit\\\":$dom_audit}\";"
         )
 
-    # ANALISIS GENERAL (Triaje rápido consolidado)
+    # GENERAL ANALYSIS (Fast consolidated triage)
     return (
         "cpu=$(top -bn1 2>/dev/null | grep 'Cpu(s)' | awk '{print $2 + $4}' | cut -d'.' -f1 | tr -d '\"\\\\\\r\\n');"
         "ram=$(free 2>/dev/null | grep Mem | awk '{printf(\"%.1f\", $3/$2 * 100.0)}' | tr -d '\"\\\\\\r\\n');"
@@ -241,7 +241,7 @@ def build_linux_probe_sh(category: EndpointCategory) -> str:
 
 
 def build_linux_dry_run_payload(category: EndpointCategory) -> Dict[str, Any]:
-    """Construye un reporte simulado realista para Linux según la categoría elegida."""
+    """Build a realistic simulated Linux report for the selected category."""
     hw = {
         "manufacturer": "Lenovo",
         "model": "ThinkPad T14 Gen 2",
@@ -269,7 +269,7 @@ def build_linux_dry_run_payload(category: EndpointCategory) -> Dict[str, Any]:
             "ping_gateway": True,
             "ping_internet": True,
             "antivirus_enabled": "ClamAV",
-            "threat_level": "BAJO",
+            "threat_level": "LOW",
             "hardware": hw,
         },
     }
@@ -341,8 +341,8 @@ def build_linux_dry_run_payload(category: EndpointCategory) -> Dict[str, Any]:
                 {"mount": "/", "total": 30801920, "used": 612400, "iuse_pct": 2.0},
             ],
             "heavy_folders": [
-                {"path": "/home/usuario/Descargas", "label": "Descargas", "size_mb": 4120},
-                {"path": "/home/usuario/.cache", "label": ".cache", "size_mb": 1850},
+                {"path": "/home/user/Downloads", "label": "Downloads", "size_mb": 4120},
+                {"path": "/home/user/.cache", "label": ".cache", "size_mb": 1850},
                 {"path": "/var/log", "label": "/var/log", "size_mb": 340},
             ],
             "recycle_bin_mb": 0,
@@ -360,7 +360,7 @@ def build_linux_dry_run_payload(category: EndpointCategory) -> Dict[str, Any]:
             "spooler_service": "cups",
             "spooler_running": True,
             "printers": [
-                {"name": "HP_LaserJet_Oficina", "port": "ipp://192.168.1.50/ipp/print", "status": "Normal", "default": True, "jobs": 0},
+                {"name": "HP_LaserJet_Office", "port": "ipp://192.168.1.50/ipp/print", "status": "Normal", "default": True, "jobs": 0},
             ],
             "print_jobs": [],
             "usb_devices": [
@@ -380,10 +380,10 @@ def build_linux_dry_run_payload(category: EndpointCategory) -> Dict[str, Any]:
         dom = {
             "elevated": False,
             "identity": {
-                "username": "tecnico",
-                "profile_path": "/home/tecnico",
+                "username": "tech",
+                "profile_path": "/home/tech",
                 "temp_profile": False,
-                "groups": ["tecnico", "sudo", "netdev"],
+                "groups": ["tech", "sudo", "netdev"],
                 "is_admin": True,
             },
             "directory": {
@@ -392,7 +392,7 @@ def build_linux_dry_run_payload(category: EndpointCategory) -> Dict[str, Any]:
                 "entra_joined": False,
                 "workplace_joined": False,
                 "sso_prt": False,
-                "directory_service": "ninguno",
+                "directory_service": "none",
                 "directory_service_ok": True,
                 "kerberos_valid": False,
                 "kerberos_principal": "",
@@ -443,7 +443,7 @@ def build_linux_dry_run_payload(category: EndpointCategory) -> Dict[str, Any]:
             "network_c2": {"listening_ports": [{"port": 22}], "established_connections": [], "hosts_file_hijack": False},
             "recent_artifacts": [],
             "threat_score": 0,
-            "threat_level": "BAJO",
+            "threat_level": "LOW",
         }
         base["malware_audit"] = mal
         base["telemetry"]["malware_audit"] = mal

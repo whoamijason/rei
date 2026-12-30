@@ -1,12 +1,12 @@
 """
-REI - Gestor de Modos USB (core/usb_modes.py)
-Administra los 3 perfiles del controlador USB OTG:
-- MODO_NORMAL: Modo Host estándar para consola serial, teclado USB o hubs (dwc2,dr_mode=host).
-- MODO_TECLADO_HID_LINUX: Gadget compuesto ECM + Teclado HID (dwc2,dr_mode=peripheral).
-- MODO_TECLADO_HID_WIN: Gadget compuesto RNDIS (MS OS 1.0) + Teclado HID (dwc2,dr_mode=peripheral).
-Tras aplicar cualquiera de los 3 perfiles, REI apaga el sistema de forma segura
-para que el nuevo dr_mode y los descriptores USB se inicialicen limpios al encender.
-Soporta simulación segura en desarrollo (REI_DRY_RUN=1).
+REI - USB Mode Manager (core/usb_modes.py)
+Manages the 3 USB OTG controller profiles:
+- MODO_NORMAL: Standard Host mode for serial console, USB keyboard, or hubs (dwc2,dr_mode=host).
+- MODO_TECLADO_HID_LINUX: Composite ECM + HID Keyboard gadget (dwc2,dr_mode=peripheral).
+- MODO_TECLADO_HID_WIN: Composite RNDIS (MS OS 1.0) + HID Keyboard gadget (dwc2,dr_mode=peripheral).
+After applying any of the 3 profiles, REI safely powers off the system so the
+new dr_mode and USB descriptors initialize cleanly on the next boot.
+Supports safe development simulation (REI_DRY_RUN=1).
 """
 
 from enum import Enum
@@ -111,9 +111,9 @@ class USBModeManager:
             "except-interface=wlan0\n"
             "except-interface=eth0\n"
             f"dhcp-range={dhcp_start},{dhcp_end},255.255.255.0,12h\n"
-            "# CRÍTICO: dhcp-option=3 vacío evita que el host tome a la Raspberry como gateway de Internet\n"
+            "# CRITICAL: empty dhcp-option=3 prevents the host from using the Pi as an Internet gateway\n"
             "dhcp-option=3\n"
-            "# CRÍTICO: dhcp-option=6 vacío evita redirigir consultas DNS del host a la Pi\n"
+            "# CRITICAL: empty dhcp-option=6 prevents redirecting host DNS queries to the Pi\n"
             "dhcp-option=6\n"
         )
 
@@ -200,12 +200,12 @@ class USBModeManager:
         """
         if target_mode == USBMode.HID_WINDOWS:
             tag = "MODO_TECLADO_HID_WIN"
-            functions_section = """# Habilitar descriptores de sistema operativo de Microsoft (MS OS 1.0)
+            functions_section = """# Enable Microsoft OS descriptors (MS OS 1.0)
 echo 1 > os_desc/use 2>/dev/null || true
 echo 0xcd > os_desc/b_vendor_code 2>/dev/null || true
 echo MSFT100 > os_desc/qw_sign 2>/dev/null || true
 
-# 1. Funcion RNDIS / Red Ethernet (Windows) - ENLAZADA PRIMERO (Interfaz 0 y 1)
+# 1. RNDIS Ethernet function (Windows) - LINKED FIRST (Interfaces 0 & 1)
 mkdir -p functions/rndis.usb0 2>/dev/null || true
 if [ -d functions/rndis.usb0 ]; then
     echo "02:11:22:33:44:57" > functions/rndis.usb0/host_addr 2>/dev/null || true
@@ -217,7 +217,7 @@ if [ -d functions/rndis.usb0 ]; then
     ln -s configs/c.1 os_desc 2>/dev/null || ln -s ../configs/c.1 os_desc/c.1 2>/dev/null || true
 fi
 
-# 2. Funcion HID Teclado (/dev/hidg0) - ENLAZADA SEGUNDO (Interfaz 2)
+# 2. HID Keyboard function (/dev/hidg0) - LINKED SECOND (Interface 2)
 mkdir -p functions/hid.usb0
 echo 1 > functions/hid.usb0/protocol
 echo 1 > functions/hid.usb0/subclass
@@ -226,7 +226,7 @@ echo "BQEJBqEBBQcZ4CnnFQAlAXUBlQiBApUBdQiBA5UFdQEFCBkBKQWRApUBdQORA5UGdQgVACVlBQ
 ln -s functions/hid.usb0 configs/c.1/ 2>/dev/null || true"""
         else:
             tag = "MODO_TECLADO_HID_LINUX"
-            functions_section = """# 1. Funcion ECM / Ethernet (Linux / macOS)
+            functions_section = """# 1. ECM Ethernet function (Linux / macOS)
 mkdir -p functions/ecm.usb0 2>/dev/null || true
 if [ -d functions/ecm.usb0 ]; then
     echo "02:11:22:33:44:55" > functions/ecm.usb0/host_addr 2>/dev/null || true
@@ -234,7 +234,7 @@ if [ -d functions/ecm.usb0 ]; then
     ln -s functions/ecm.usb0 configs/c.1/ 2>/dev/null || true
 fi
 
-# 2. Funcion HID Teclado (/dev/hidg0)
+# 2. HID Keyboard function (/dev/hidg0)
 mkdir -p functions/hid.usb0
 echo 1 > functions/hid.usb0/protocol
 echo 1 > functions/hid.usb0/subclass
@@ -247,7 +247,7 @@ ln -s functions/hid.usb0 configs/c.1/ 2>/dev/null || true"""
 modprobe libcomposite 2>/dev/null || true
 cd /sys/kernel/config/usb_gadget/ 2>/dev/null || exit 0
 
-# Limpieza rigurosa de ConfigFS en caliente
+# Thorough hot teardown of existing ConfigFS gadgets
 for dir in /sys/kernel/config/usb_gadget/*; do
     if [ -d "$dir" ]; then
         echo "" > "$dir/UDC" 2>/dev/null || true
@@ -281,13 +281,13 @@ fi
 mkdir -p rei
 cd rei || exit 1
 
-# Descriptores USB
+# USB descriptors
 echo 0x1d6b > idVendor
 echo 0x0104 > idProduct
 echo 0x0102 > bcdDevice
 echo 0x0200 > bcdUSB
 
-# Declarar clase compuesta IAD (Interface Association Descriptor) para usbccgp
+# Declare composite IAD (Interface Association Descriptor) class for usbccgp
 echo 0xEF > bDeviceClass
 echo 0x02 > bDeviceSubClass
 echo 0x01 > bDeviceProtocol
@@ -303,13 +303,13 @@ echo 250 > configs/c.1/MaxPower
 
 {functions_section}
 
-# Enlazar al controlador UDC
+# Bind to the UDC controller
 UDC_DEV=$(ls /sys/class/udc 2>/dev/null | head -n 1)
 if [ -n "$UDC_DEV" ]; then
     echo "$UDC_DEV" > UDC
 fi
 
-# Configurar direccion IP en usb0 y reiniciar dnsmasq de forma aislada
+# Configure IP address on usb0 and restart isolated dnsmasq
 GADGET_IP="{gadget_ip}"
 if ip -4 addr show wlan0 2>/dev/null | grep -q "inet 10.0.0."; then
     GADGET_IP="172.20.0.1"
@@ -329,7 +329,7 @@ if ip link show usb0 >/dev/null 2>&1; then
     systemctl restart dnsmasq 2>/dev/null || true
 fi
 
-# Asegurar permisos de acceso a /dev/hidg0
+# Ensure access permissions on /dev/hidg0
 chmod 666 /dev/hidg0 2>/dev/null || true
 """
 
@@ -373,16 +373,16 @@ chmod 666 /dev/hidg0 2>/dev/null || true
 
     def set_mode(self, target_mode: USBMode, apply_runtime: bool = False) -> Tuple[bool, str]:
         """
-        Configura y persiste el perfil USB solicitado (NORMAL, HID_LINUX o HID_WINDOWS)
-        dejando el sistema listo para apagarse de forma segura antes del próximo encendido.
-        Retorna (exito: bool, mensaje_estado: str).
+        Configures and persists the requested USB profile (NORMAL, HID_LINUX, or HID_WINDOWS),
+        leaving the system ready to safely power off before the next boot.
+        Returns (success: bool, status_message: str).
         """
         logger.info(f"Transitioning USB mode to: {target_mode.value}")
 
         if self.dry_run:
             self._mock_mode = target_mode
             logger.info(f"[DRY-RUN] USB Mode switched to {target_mode.value}")
-            return True, f"Modo {target_mode.value} configurado (Simulacion)."
+            return True, f"Mode {target_mode.value} configured (Simulated)."
 
         cfg = self._find_boot_config()
         gadget_script = self.gadget_script_path
@@ -429,7 +429,7 @@ chmod 666 /dev/hidg0 2>/dev/null || true
                         logger.debug(f"os.sync warning after USB NORMAL switch: {sync_ex}")
 
                 logger.info("USB controller configured as Pure Host (ready for poweroff).")
-                return True, "Modo Host (Normal) configurado con exito."
+                return True, "Host (Normal) mode configured."
 
             else:
                 # 3. Setup network isolation and dnsmasq before activating gadget
@@ -454,7 +454,7 @@ chmod 666 /dev/hidg0 2>/dev/null || true
                 mode_label = "Windows" if target_mode == USBMode.HID_WINDOWS else "Linux"
 
                 if apply_runtime:
-                    # Opcional: ejecutar script en caliente solo si el llamador no apagará el equipo
+                    # Optional: execute script live only if the caller will not power off the device
                     res = subprocess.run(f"sudo /bin/bash {gadget_script}", shell=True, capture_output=True, text=True)
                     if res.returncode == 0:
                         logger.info(f"USB Composite ({mode_label}) gadget initialized in runtime.")
@@ -468,8 +468,8 @@ chmod 666 /dev/hidg0 2>/dev/null || true
                         logger.debug(f"os.sync warning after USB HID switch: {sync_ex}")
 
                 logger.info(f"USB Composite ({mode_label}) configured for next boot (ready for poweroff).")
-                return True, f"Modo Teclado HID ({mode_label}) configurado con exito."
+                return True, f"HID Keyboard ({mode_label}) mode configured."
 
         except Exception as ex:
             logger.exception(f"Error switching USB mode: {ex}")
-            return False, f"Fallo: {str(ex)[:35]}"
+            return False, f"Failed: {str(ex)[:35]}"

@@ -1,5 +1,5 @@
 """
-Pruebas unitarias para la capa de transporte serial y detección pasiva (core/serial_console.py).
+Unit tests for the serial transport layer and passive detection (core/serial_console.py).
 """
 
 import os
@@ -19,7 +19,7 @@ from core.serial_console import (
 
 
 class _FakeSerial:
-    """Puerto serial simulado en memoria para probar auto-baud y estados de consola."""
+    """In-memory fake serial port for testing auto-baud and console prompt states."""
 
     def __init__(self, responses_by_baud: Dict[int, List[bytes]], baudrate: int, **kwargs):
         self.baudrate = baudrate
@@ -62,7 +62,7 @@ class _FakeSerial:
 
 
 class TestSerialConsoleHelpers(unittest.TestCase):
-    """Valida utilidades puras de limpieza, calidad ASCII, clasificación y huella pasiva."""
+    """Validates pure helpers for cleaning, ASCII quality, classification, and passive fingerprinting."""
 
     def test_is_legible_ascii_rejects_baud_garbage(self) -> None:
         self.assertFalse(is_legible_ascii(b""))
@@ -94,7 +94,7 @@ class TestSerialConsoleHelpers(unittest.TestCase):
         ]
         for sample, expected in cases:
             state, _ = classify_prompt_state(sample)
-            self.assertEqual(state, expected, f"Fallo clasificando: {sample!r}")
+            self.assertEqual(state, expected, f"Failed classifying: {sample!r}")
 
     def test_detect_vendor_passive(self) -> None:
         self.assertEqual(detect_vendor_passive("Cisco IOS Software, C2960S", "SW#"), "cisco_ios")
@@ -105,7 +105,7 @@ class TestSerialConsoleHelpers(unittest.TestCase):
         self.assertEqual(detect_vendor_passive("MikroTik RouterOS", "[admin@Core] >"), "mikrotik")
         self.assertEqual(detect_vendor_passive("HUAWEI VRP CloudEngine", "<Core>"), "huawei")
         self.assertEqual(detect_vendor_passive("Samsung Ubigate Switch", "SW#"), "samsung")
-        self.assertIsNone(detect_vendor_passive("Banner Corporativo Privado", "SW01#"))
+        self.assertIsNone(detect_vendor_passive("Private Corporate Banner", "SW01#"))
 
     def test_extract_hostname_hint(self) -> None:
         self.assertEqual(extract_hostname_hint("SW-2960S-POE#"), "SW-2960S-POE")
@@ -116,7 +116,7 @@ class TestSerialConsoleHelpers(unittest.TestCase):
 
 
 class TestSerialConsoleManager(unittest.TestCase):
-    """Valida auto-baud, manejo de diálogos iniciales y simulación DRY-RUN."""
+    """Validates auto-baud, initial dialog handling, and DRY-RUN simulation."""
 
     def test_probe_port_auto_baud_switches_to_115200_on_garbled_9600(self) -> None:
         instances: List[_FakeSerial] = []
@@ -143,7 +143,7 @@ class TestSerialConsoleManager(unittest.TestCase):
         self.assertEqual(res.prompt_state, ConsolePromptState.PRIV_EXEC)
         self.assertEqual(res.detected_vendor, "cisco_ios")
         self.assertEqual(res.hostname_hint, "SW-2960S")
-        # Verificar que Fase 1 solo envió '\r' y ningún comando ni contraseña
+        # Verify Phase 1 only sent '\r' and no commands or passwords
         for inst in instances:
             self.assertTrue(inst.closed)
             for payload in inst.written:
